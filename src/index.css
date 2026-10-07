@@ -1,0 +1,251 @@
+@import 'tailwindcss';
+
+/*
+ * SmartRide design tokens.
+ * Palette: deep pine-emerald (trust, eco) + saffron highlight (campus warmth) on a quiet,
+ * slightly green-tinted white. Primary buttons use brand-700 for 6.7:1 contrast with white.
+ */
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Manrope Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand-50: #eefbf6;
+  --color-brand-100: #d4f5e7;
+  --color-brand-200: #a9eacf;
+  --color-brand-300: #6fd9b1;
+  --color-brand-400: #36c192;
+  --color-brand-500: #17a678;
+  --color-brand-600: #0e8562;
+  --color-brand-700: #0d6b52;
+  --color-brand-800: #0f5542;
+  --color-brand-900: #0e4637;
+  --color-brand-950: #052a21;
+
+  --color-saffron-50: #fff8e8;
+  --color-saffron-100: #ffefc7;
+  --color-saffron-200: #ffdf8f;
+  --color-saffron-300: #ffcb57;
+  --color-saffron-400: #ffb020;
+  --color-saffron-500: #f59e0b;
+  --color-saffron-600: #d97706;
+  --color-saffron-700: #b45309;
+
+  --color-ink-50: #f4f6f7;
+  --color-ink-100: #e6eaec;
+  --color-ink-200: #cdd5d9;
+  --color-ink-300: #a6b2b8;
+  --color-ink-400: #7a8a92;
+  --color-ink-500: #5a6a73;
+  --color-ink-600: #45545c;
+  --color-ink-700: #334048;
+  --color-ink-800: #1d2a33;
+  --color-ink-900: #0c1a24;
+  --color-ink-950: #07121a;
+
+  --radius-sm: 0.4rem;
+  --radius-md: 0.6rem;
+  --radius-lg: 0.8rem;
+  --radius-xl: 1.05rem;
+  --radius-2xl: 1.4rem;
+
+  --shadow-card: 0 1px 2px rgb(12 26 36 / 0.04), 0 8px 24px -14px rgb(12 26 36 / 0.14);
+  --shadow-raised: 0 2px 4px rgb(12 26 36 / 0.05), 0 18px 40px -18px rgb(12 26 36 / 0.22);
+  --shadow-float: 0 4px 10px rgb(12 26 36 / 0.06), 0 28px 60px -24px rgb(12 26 36 / 0.32);
+
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-pulse-ring: pulse-ring 2.2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+  --animate-float: float 6s ease-in-out infinite;
+}
+
+:root {
+  --background: #f5f7f6;
+  --foreground: #0c1a24;
+  --card: #ffffff;
+  --card-foreground: #0c1a24;
+  --popover: #ffffff;
+  --popover-foreground: #0c1a24;
+  --primary: #0d6b52;
+  --primary-foreground: #ffffff;
+  --secondary: #eaf0ed;
+  --secondary-foreground: #14302a;
+  --muted: #eef2f0;
+  --muted-foreground: #53646d;
+  --accent: #fff3d6;
+  --accent-foreground: #6b4300;
+  --destructive: #c62a1f;
+  --destructive-foreground: #ffffff;
+  --success: #0e8562;
+  --warning: #b45309;
+  --info: #1d5fd0;
+  --border: #e1e8e5;
+  --input: #cbd6d1;
+  --ring: #17a678;
+
+  --map-land: #edf2ee;
+  --map-land-alt: #e6ede8;
+  --map-road: #ffffff;
+  --map-road-casing: #d9e2dc;
+  --map-park: #dcebdd;
+  --map-label: #44545c;
+
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.55;
+  }
+  80%,
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  /*
+   * A grid with no explicit columns has one implicit "auto" column that grows to its widest child's
+   * min-content — so one nowrap chip row or SVG can push a whole phone layout wider than the screen.
+   * Letting grid items shrink fixes that everywhere; utilities (min-w-*) still win when needed.
+   */
+  .grid > * {
+    min-width: 0;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: 'cv11', 'ss01';
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-brand-400) 35%, transparent);
+  }
+
+  button,
+  [role='button'],
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@layer components {
+  .skeleton {
+    background: linear-gradient(100deg, var(--muted) 30%, color-mix(in srgb, var(--muted) 55%, white) 50%, var(--muted) 70%);
+    background-size: 200% 100%;
+    animation: var(--animate-shimmer);
+    border-radius: var(--radius-md);
+  }
+
+  .safe-bottom {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+  }
+
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
