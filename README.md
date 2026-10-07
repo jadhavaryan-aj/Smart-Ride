@@ -337,6 +337,8 @@ Also: `npm run typecheck` (strict TS) and `npm run lint` (no `any`) are clean.
 
 ## Deployment (Vercel)
 
+**Live:** https://smartride-beta.vercel.app — runs on the demo backend (no env vars set), so each browser keeps its own data. Add the Supabase variables below and redeploy to switch to shared, real data.
+
 1. Push the repo and import it in Vercel (framework preset: **Vite**). `vercel.json` already provides the SPA rewrite, security headers (`X-Frame-Options`, `nosniff`, referrer and permissions policy) and long-lived asset caching.
 2. Add the environment variables from the table above (at minimum `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`).
 3. Add the Vercel URL to Supabase *Authentication → URL Configuration*.
