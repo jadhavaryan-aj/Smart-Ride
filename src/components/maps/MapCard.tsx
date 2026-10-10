@@ -92,7 +92,7 @@ export function ProviderNote({ renderer }: { renderer: MapRenderer }) {
         <TooltipContent side="top">
           {live
             ? 'Streets and routing by Mapbox.'
-            : 'Offline demo map with approximate coordinates. Set VITE_GOOGLE_MAPS_API_KEY to show Google Maps here.'}
+            : 'Offline map with approximate coordinates. Set VITE_GOOGLE_MAPS_API_KEY to show Google Maps here.'}
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>

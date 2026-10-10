@@ -75,8 +75,10 @@ describe('public landing page', () => {
     expect(screen.getAllByRole('link', { name: /offer a ride/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/powered by/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText('AJ').length).toBeGreaterThan(0);
-    // Demo numbers are clearly labelled as such.
-    expect(screen.getAllByText(/demo statistics/i).length).toBeGreaterThan(0);
+    // No invented numbers or testimonials: the impact section explains the method instead.
+    expect(screen.getAllByText(/how impact is counted/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/demo statistics/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/placeholder feedback/i)).not.toBeInTheDocument();
   });
 
   it('sends visitors who are not signed in to log in before using the app', async () => {
@@ -179,18 +181,18 @@ describe('passenger journey', () => {
   });
 
   it('rates a finished ride exactly once', async () => {
-    const { user } = await renderApp('/dashboard', { persona: 'passenger' });
+    const { user, api: backend } = await renderApp('/dashboard', { persona: 'passenger' });
     expect(await screen.findByText(/how were your recent rides/i, undefined, wait)).toBeInTheDocument();
-    const before = screen.getAllByRole('button', { name: /^rate$/i }).length;
+    // The dashboard lists at most three pending ratings, so count in the backend, not on screen.
+    const pendingBefore = (await backend.ratings.pending()).length;
     await user.click(screen.getAllByRole('button', { name: /^rate$/i })[0]!);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByRole('button', { name: /submit rating/i })).toBeDisabled();
     await user.click(within(dialog).getByRole('radio', { name: /5 stars/i }));
     await user.click(within(dialog).getByRole('button', { name: /submit rating/i }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), wait);
-    await waitFor(() => {
-      const after = screen.queryAllByRole('button', { name: /^rate$/i }).length;
-      expect(after).toBe(before - 1);
+    await waitFor(async () => {
+      expect((await backend.ratings.pending()).length).toBe(pendingBefore - 1);
     }, wait);
   });
 
@@ -359,7 +361,8 @@ describe('public information pages', () => {
   it('lists seeded corridors on the routes page', async () => {
     await renderApp('/routes');
     expect(await screen.findAllByText(/Nallagandla/, undefined, wait)).not.toHaveLength(0);
-    expect(screen.getAllByText(/demo corridor/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/suggested route/i).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/demo corridor/i)).not.toBeInTheDocument();
   });
 
   it('falls back to a friendly not-found page', async () => {

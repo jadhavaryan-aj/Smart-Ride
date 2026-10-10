@@ -10,8 +10,8 @@ import {
   Leaf,
   MapPin,
   MessageCircle,
-  Quote,
   Radio,
+  Route as RouteIcon,
   Search,
   Share2,
   ShieldCheck,
@@ -23,14 +23,13 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApi } from '@/app/providers';
 import { Segmented } from '@/components/common/layout-bits';
-import { ImpactCard } from '@/components/rides/ImpactCard';
 import { MatchBreakdownBars, MatchScore } from '@/components/rides/MatchScore';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/form-controls';
 import { Badge, Card } from '@/components/ui/primitives';
 import { Skeleton } from '@/components/ui/primitives';
 import { campusConfig } from '@/config/campus';
-import { matchingConfig } from '@/config/rules';
+import { impactConfig, matchingConfig } from '@/config/rules';
 import { RouteCard } from '@/features/routes/RouteCard';
 import { qk } from '@/hooks/queryKeys';
 import { pickupProximityScore, weightedScore } from '@/lib/matching';
@@ -143,17 +142,17 @@ const WEIGHT_ROWS = [
   { key: 'preferences', label: 'Preferences', note: 'Smoking, music, vehicle type, women-only' },
 ] as const;
 
-const DEMO_DEADLINE = new Date('2026-01-12T09:00:00');
+const EXAMPLE_DEADLINE = new Date('2026-01-12T09:00:00');
 
-/** Runs the real scoring functions so the landing-page demo can never drift from the product. */
+/** Runs the real scoring functions so this interactive explainer can never drift from the product. */
 export function SmartMatchingSection() {
   const [pickupM, setPickupM] = useState(600);
   const [minutesEarly, setMinutesEarly] = useState(12);
 
   const { breakdown, score } = useMemo(() => {
     const time = timeCompatibility({
-      requested: DEMO_DEADLINE,
-      actual: new Date(DEMO_DEADLINE.getTime() - minutesEarly * 60_000),
+      requested: EXAMPLE_DEADLINE,
+      actual: new Date(EXAMPLE_DEADLINE.getTime() - minutesEarly * 60_000),
       mode: 'arrive',
       windowMin: 30,
     });
@@ -198,7 +197,7 @@ export function SmartMatchingSection() {
           <Card className="overflow-hidden shadow-raised">
             <div className="flex items-center justify-between gap-3 border-b bg-muted/40 px-5 py-3">
               <p className="text-sm font-bold">Try the scoring</p>
-              <Badge variant="outline">Live demo of the real engine</Badge>
+              <Badge variant="outline">Uses the real scoring engine</Badge>
             </div>
             <div className="grid gap-6 p-5 md:grid-cols-[auto_1fr] md:p-6">
               <div className="flex flex-col items-center gap-3">
@@ -272,14 +271,9 @@ export function SafetySection() {
         <Reveal delay={0.1}>
           <Card className="mx-auto max-w-md overflow-hidden shadow-raised">
             <div className="bg-brand-950 px-5 py-4 text-white">
-              <div className="flex items-center justify-between">
-                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-brand-300">Ride in progress</p>
-                <span className="inline-flex items-center gap-1.5 text-xs text-white/70">
-                  <span className="size-2 rounded-full bg-brand-400" /> Live
-                </span>
-              </div>
-              <p className="mt-2 font-display text-lg font-bold">Nallagandla → VNRVJIET</p>
-              <p className="text-xs text-white/60">Driver on schedule · ETA 8:48 AM</p>
+              <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-brand-300">In-ride safety bar</p>
+              <p className="mt-2 font-display text-lg font-bold">Always within reach</p>
+              <p className="text-xs text-white/60">Available on every active ride</p>
             </div>
             <div className="space-y-3 p-5">
               <Button variant="outline" className="w-full justify-start" tabIndex={-1} aria-hidden="true">
@@ -304,11 +298,10 @@ export function SafetySection() {
 
 /* ------------------------------------------------------------------- impact */
 
-const DEMO_STATS = [
-  { value: '1,200+', label: 'verified users' },
-  { value: '3,400+', label: 'shared rides' },
-  { value: '8,500+', label: 'vehicle trips avoided' },
-  { value: '12,000+ kg', label: 'estimated CO₂ avoided' },
+const IMPACT_METRICS = [
+  { icon: CarFront, title: 'Vehicle trips avoided', text: 'Every seat that gets filled replaces one solo trip of the same distance.' },
+  { icon: RouteIcon, title: 'Distance shared', text: 'The kilometres members travel together instead of apart.' },
+  { icon: Leaf, title: 'CO₂ avoided', text: 'Distance × a per-km factor for the vehicle type — always shown as an estimate.' },
 ];
 
 export function ImpactSection() {
@@ -323,21 +316,41 @@ export function ImpactSection() {
             title="Every shared seat is one less vehicle on the Miyapur road"
             description="SmartRide turns shared rides into numbers you can check: vehicles avoided, distance shared and CO₂ avoided — each one an estimate with the formula shown."
           />
-          <div className="mt-8 flex items-center gap-2">
-            <Badge variant="saffron">Demo statistics</Badge>
-            <span className="text-xs text-white/55">Illustrative targets for a full campus pilot — not measured data.</span>
-          </div>
-          <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-7">
-            {DEMO_STATS.map((stat) => (
-              <div key={stat.label}>
-                <dd className="font-display text-3xl font-extrabold tracking-tight text-white md:text-4xl">{stat.value}</dd>
-                <dt className="mt-1 text-sm text-white/60">{stat.label}</dt>
-              </div>
+          <ul className="mt-8 space-y-5">
+            {IMPACT_METRICS.map((metric) => (
+              <li key={metric.title} className="flex items-start gap-4">
+                <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/10 text-brand-300 ring-1 ring-white/15">
+                  <metric.icon className="size-5" aria-hidden="true" />
+                </span>
+                <span>
+                  <span className="block text-base font-bold text-white">{metric.title}</span>
+                  <span className="mt-0.5 block text-sm leading-relaxed text-white/65">{metric.text}</span>
+                </span>
+              </li>
             ))}
-          </dl>
+          </ul>
         </Reveal>
         <Reveal delay={0.1}>
-          <ImpactCard example impact={{ sharedRides: 18, co2AvoidedKg: 42, vehiclesAvoided: 18, distanceSharedKm: 248 }} className="shadow-float ring-1 ring-white/10" />
+          <div className="relative overflow-hidden rounded-2xl bg-brand-950 p-6 text-white shadow-float ring-1 ring-white/10 md:p-7">
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-brand-300">How impact is counted</p>
+            <p className="mt-3 text-[15px] leading-relaxed text-white/80">{impactConfig.methodology}</p>
+            <dl className="mt-5 divide-y divide-white/10 border-y border-white/10 text-sm">
+              <div className="flex items-center justify-between py-3">
+                <dt className="text-white/65">Car CO₂ factor</dt>
+                <dd className="font-display font-bold tabular-nums">{impactConfig.emissionFactorKgPerKm.car} kg / km</dd>
+              </div>
+              <div className="flex items-center justify-between py-3">
+                <dt className="text-white/65">Bike CO₂ factor</dt>
+                <dd className="font-display font-bold tabular-nums">{impactConfig.emissionFactorKgPerKm.bike} kg / km</dd>
+              </div>
+            </dl>
+            <p className="mt-5 text-sm text-white/65">Your own totals appear on your dashboard after your first shared ride.</p>
+            <Button asChild variant="accent" className="mt-5">
+              <Link to="/signup">
+                Join SmartRide <ArrowRight />
+              </Link>
+            </Button>
+          </div>
         </Reveal>
       </div>
     </Section>
@@ -353,7 +366,7 @@ export function PopularRoutesSection() {
   return (
     <Section>
       <Reveal>
-        <SectionIntro eyebrow="Popular campus routes" title="Corridors students already travel" description="Seeded demo corridors plus any route a member publishes. Pick one to see who is going your way." />
+        <SectionIntro eyebrow="Popular campus routes" title="Corridors students already travel" description="Popular campus corridors plus any route a member publishes. Pick one to see who is going your way." />
       </Reveal>
       <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {routes.isPending &&
@@ -379,46 +392,6 @@ export function PopularRoutesSection() {
             See all routes <ArrowRight />
           </Link>
         </Button>
-      </div>
-    </Section>
-  );
-}
-
-/* ------------------------------------------------------------ testimonials */
-
-const TESTIMONIALS = [
-  { quote: 'Sharing a ride from Miyapur is free, and I get to campus before the 9 AM lab.', name: 'Ananya R.', detail: 'CSE (AI & ML) · Year 3' },
-  { quote: 'Seeing that a rider is a verified campus member with real ratings makes me comfortable offering a seat on my daily drive.', name: 'Rohan K.', detail: 'Information Technology · Year 4' },
-  { quote: 'The suggested pickup point saved ten minutes — the driver skipped the detour and I just walked to the metro station.', name: 'Sneha P.', detail: 'Electronics & Communication · Year 3' },
-];
-
-export function TestimonialsSection() {
-  return (
-    <Section tone="card">
-      <Reveal>
-        <SectionIntro eyebrow="What students could say" title="Placeholder feedback for the pilot" description="Fictional sample quotes that show where real rider feedback will appear. They are not real testimonials." />
-      </Reveal>
-      <div className="mt-12 grid gap-5 md:grid-cols-3">
-        {TESTIMONIALS.map((item, index) => (
-          <Reveal key={item.name} delay={index * 0.07}>
-            <figure className="flex h-full flex-col rounded-2xl border bg-background p-6">
-              <Quote className="size-7 text-brand-300" aria-hidden="true" />
-              <blockquote className="mt-4 flex-1 text-[15px] leading-relaxed text-ink-700">“{item.quote}”</blockquote>
-              <figcaption className="mt-6 flex items-center gap-3 border-t pt-4">
-                <span className="inline-flex size-9 items-center justify-center rounded-full bg-brand-100 font-display text-xs font-bold text-brand-900" aria-hidden="true">
-                  {item.name.slice(0, 1)}
-                </span>
-                <span>
-                  <span className="block text-sm font-semibold">{item.name}</span>
-                  <span className="block text-xs text-muted-foreground">{item.detail}</span>
-                </span>
-                <Badge variant="outline" className="ml-auto">
-                  Sample
-                </Badge>
-              </figcaption>
-            </figure>
-          </Reveal>
-        ))}
       </div>
     </Section>
   );

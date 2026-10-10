@@ -545,6 +545,6 @@ export interface PopularRoute {
   distanceKm: number;
   typicalMinutes: number;
   nextDepartureAt: ISODateString | null;
-  /** True for curated demo/default routes, false for routes created by members. */
+  /** True for curated suggested routes, false for routes created by members. */
   isSeed: boolean;
 }

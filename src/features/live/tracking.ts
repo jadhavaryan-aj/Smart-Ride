@@ -39,7 +39,7 @@ interface TrackingOptions {
 
 /**
  * Publishes the driver's position while a ride is live.
- *  - simulated: moves a marker along the route (clearly labelled in the UI) — works without GPS.
+ *  - simulated: moves a marker along the route (clearly labelled in the UI). Only offered on the local development backend.
  *  - gps: follows the device position and projects it onto the route.
  * Optionally nudges the ride through its stages as the vehicle moves; completing is always manual.
  */
@@ -47,7 +47,9 @@ export function useDriverTracking({ ride, live, enabled }: TrackingOptions) {
   const api = useApi();
   const toast = useToast();
   const queryClient = useQueryClient();
-  const [mode, setMode] = useState<TrackingMode>(campusConfig.features.simulatedLiveLocation ? 'simulated' : 'gps');
+  // A simulated position must never be published on a real backend: members rely on this location for safety.
+  const simulationAvailable = campusConfig.features.simulatedLiveLocation && Boolean(api.demo);
+  const [mode, setMode] = useState<TrackingMode>(simulationAvailable ? 'simulated' : 'gps');
   const [running, setRunning] = useState(false);
   const [speed, setSpeed] = useState(4);
   const [autoAdvance, setAutoAdvance] = useState(true);
@@ -136,8 +138,13 @@ export function useDriverTracking({ ride, live, enabled }: TrackingOptions) {
     }
 
     if (!('geolocation' in navigator)) {
-      toast.error('GPS isn’t available on this device', 'Switched to simulated location.');
-      setMode('simulated');
+      if (simulationAvailable) {
+        toast.error('GPS isn’t available on this device', 'Switched to simulated location.');
+        setMode('simulated');
+      } else {
+        toast.error('GPS isn’t available on this device', 'Open SmartRide on a phone or browser that can share its location.');
+        setRunning(false);
+      }
       return;
     }
     const watch = navigator.geolocation.watchPosition(
@@ -149,13 +156,13 @@ export function useDriverTracking({ ride, live, enabled }: TrackingOptions) {
         nudge(projection.alongM);
       },
       () => {
-        toast.error('Couldn’t read your location', 'Allow location access, or switch to simulated location.');
+        toast.error('Couldn’t read your location', simulationAvailable ? 'Allow location access, or switch to simulated location.' : 'Allow location access for this site, then try again.');
         setRunning(false);
       },
       { enableHighAccuracy: true, maximumAge: 2000, timeout: 15_000 },
     );
     return () => navigator.geolocation.clearWatch(watch);
-  }, [running, enabled, mode, speed, autoAdvance, api, ride.id, ride.vehicleType, ride.departAt, path, total, queryClient, toast]);
+  }, [running, enabled, mode, speed, autoAdvance, api, ride.id, ride.vehicleType, ride.departAt, path, total, queryClient, toast, simulationAvailable]);
 
-  return { mode, setMode, running, setRunning, speed, setSpeed, autoAdvance, setAutoAdvance, path, total };
+  return { mode, setMode, simulationAvailable, running, setRunning, speed, setSpeed, autoAdvance, setAutoAdvance, path, total };
 }

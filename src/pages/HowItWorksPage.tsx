@@ -19,7 +19,6 @@ const FAQ = [
   { q: 'Who can join?', a: 'Only verified campus members: students, faculty and staff who confirmed a campus email or were approved by an administrator.' },
   { q: 'What if my driver doesn’t show up?', a: 'Message them from the ride page, then report a no-show. Administrators review reports and repeat issues lead to suspension.' },
   { q: 'Is my location tracked all the time?', a: 'No. A driver’s position is shared with their passengers only while a ride is active. Nothing is shared before or after.' },
-  { q: 'What is demo mode?', a: 'Until a real backend is connected, SmartRide runs on sample members stored in your browser, with simulated drivers and a simulated live location. It is labelled wherever it appears.' },
 ];
 
 export default function HowItWorksPage() {

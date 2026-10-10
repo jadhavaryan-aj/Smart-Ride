@@ -61,7 +61,7 @@ export default function AboutPage() {
       <Section tone="card">
         <div className="grid gap-12 lg:grid-cols-2">
           <Reveal>
-            <SectionIntro align="left" eyebrow="Status" title="A pilot, not a finished product" description="SmartRide runs in demo mode with sample data until it is connected to a live backend. Demo statistics and sample testimonials are labelled as such wherever they appear." />
+            <SectionIntro align="left" eyebrow="Status" title="A campus pilot, still growing" description="SmartRide is a live pilot: accounts, rides, messages and ratings are stored in a real database, and what you see comes from real members. Impact figures are always labelled as estimates." />
             <p className="mt-5 text-sm leading-relaxed text-muted-foreground">{campusConfig.affiliationNote}</p>
           </Reveal>
           <Reveal delay={0.1}>

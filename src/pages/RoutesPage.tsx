@@ -66,7 +66,7 @@ export default function RoutesPage() {
     <>
       <section className="border-b bg-card">
         <div className="mx-auto max-w-7xl px-4 py-14 md:px-8 md:py-20">
-          <SectionIntro align="left" eyebrow="Campus routes" title="Corridors people already travel" description="Curated demo corridors plus any route a member has published. Solid lines have upcoming rides; dashed lines are quiet right now." />
+          <SectionIntro align="left" eyebrow="Campus routes" title="Corridors people already travel" description="Popular campus corridors plus any route a member has published. Solid lines have upcoming rides; dashed lines are quiet right now." />
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
             <Input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by area, e.g. Miyapur" aria-label="Search routes" className="sm:max-w-sm" />
             <Button asChild variant="outline">

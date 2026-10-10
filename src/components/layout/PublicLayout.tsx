@@ -137,7 +137,7 @@ export function PublicFooter() {
       <div className="border-t">
         <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-5 text-xs text-muted-foreground md:flex-row md:items-center md:justify-between md:px-8">
           <p className="max-w-2xl leading-relaxed">
-            {campusConfig.affiliationNote} Statistics and testimonials on the public pages are demo placeholders until real rides exist.
+            {campusConfig.affiliationNote}
           </p>
           <div className="flex items-center gap-4">
             <span>© {new Date().getFullYear()} SmartRide</span>

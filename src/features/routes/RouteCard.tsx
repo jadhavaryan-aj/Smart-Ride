@@ -27,7 +27,7 @@ export function RouteCard({ route }: { route: PopularRoute }) {
           </h3>
           {route.via.length > 0 && <p className="mt-1 truncate text-[13px] text-muted-foreground">via {route.via.map(short).join(', ')}</p>}
         </div>
-        {route.isSeed ? <Badge variant="outline">Demo corridor</Badge> : <Badge variant="saffron"><Sparkles /> Member route</Badge>}
+        {route.isSeed ? <Badge variant="outline">Suggested route</Badge> : <Badge variant="saffron"><Sparkles /> Member route</Badge>}
       </div>
 
       <dl className="mt-5 grid grid-cols-2 gap-3 border-y py-4 text-center">

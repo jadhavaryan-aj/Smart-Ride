@@ -28,8 +28,8 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
-    // Tests never talk to Google or Mapbox.
-    env: { VITE_MAP_PROVIDER: 'mock' },
+    // Tests never talk to Google, Mapbox or a real Supabase project, even when .env.local holds live keys.
+    env: { VITE_MAP_PROVIDER: 'mock', VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' },
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.ts'],
     css: false,

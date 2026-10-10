@@ -7,7 +7,6 @@ import {
   PopularRoutesSection,
   SafetySection,
   SmartMatchingSection,
-  TestimonialsSection,
   WhySection,
 } from '@/features/landing/LandingSections';
 
@@ -22,7 +21,6 @@ export default function LandingPage() {
       <SafetySection />
       <ImpactSection />
       <PopularRoutesSection />
-      <TestimonialsSection />
       <FinalCtaSection />
     </>
   );

@@ -45,7 +45,7 @@ export const campusConfig = {
     'Humanities & Sciences',
     'Administration',
   ],
-  /** Curated demo/seed corridors. Members can publish any other route. */
+  /** Curated corridors shown as suggestions. Members can publish any other route. */
   defaultRoutes: [
     {
       id: 'nallagandla',

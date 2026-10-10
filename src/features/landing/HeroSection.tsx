@@ -1,16 +1,14 @@
-import { Clock, Gift, Leaf, ShieldCheck, Users } from 'lucide-react';
+import { Gift, Leaf, ShieldCheck } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Logo } from '@/components/brand/brand';
-import { MapView, chooseRenderer, type MapRenderer } from '@/components/maps/MapCard';
+import { MapView } from '@/components/maps/MapCard';
 import type { MapMarker, MapRoute } from '@/components/maps/MockMap';
-import { MatchScore } from '@/components/rides/MatchScore';
 import { Button } from '@/components/ui/button';
 import { campusConfig } from '@/config/campus';
 import { requireKnownPlace, toPlaceRef } from '@/config/places';
 import { estimateTrip } from '@/lib/routing';
-import { addMinutes, formatTime } from '@/lib/time';
 import { cn } from '@/utils/cn';
 
 interface HeroRoute {
@@ -18,7 +16,8 @@ interface HeroRoute {
   label: string;
   markers: MapMarker[];
   route: MapRoute;
-  arrival: string;
+  distanceKm: number;
+  durationMin: number;
   chain: string;
 }
 
@@ -35,7 +34,7 @@ function buildHeroRoute(definition: (typeof campusConfig.defaultRoutes)[number])
     id: `${definition.id}-${index}`,
     position: point,
     kind: index === 0 ? 'origin' : index === points.length - 1 ? 'destination' : 'stop',
-    // Label the endpoints and the first pickup so the example reads Origin → Pickup → Campus.
+    // Label the endpoints and the first pickup so the route reads Origin → Pickup → Campus.
     label: index === 0 || index === 1 || index === points.length - 1 ? short(point.name) : undefined,
   }));
   return {
@@ -43,7 +42,8 @@ function buildHeroRoute(definition: (typeof campusConfig.defaultRoutes)[number])
     label: short(origin.name),
     markers,
     route: { id: definition.id, points, animate: true },
-    arrival: formatTime(addMinutes(departure, trip.durationMin)),
+    distanceKm: trip.distanceKm,
+    durationMin: trip.durationMin,
     chain: `${short(origin.name)} → ${short(via[0]!.name)} → ${destination.name}`,
   };
 }
@@ -59,9 +59,6 @@ export function HeroSection() {
   const routes = useMemo(() => campusConfig.defaultRoutes.slice(0, 5).map(buildHeroRoute), []);
   const [activeId, setActiveId] = useState(routes[0]!.id);
   const active = routes.find((route) => route.id === activeId) ?? routes[0]!;
-  const [renderer, setRenderer] = useState<MapRenderer>(() => chooseRenderer({ routes: [routes[0]!.route] }, false));
-  // Floating cards suit the stylised offline map; on a real map they would hide Google's own controls.
-  const floating = renderer === 'mock';
 
   return (
     <section className="relative overflow-hidden">
@@ -133,10 +130,10 @@ export function HeroSection() {
                 <Logo markOnly size="sm" />
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-bold text-ink-900">{active.chain}</p>
-                  <p className="text-xs text-muted-foreground">Sample route · departs 8:10 AM</p>
+                  <p className="text-xs text-muted-foreground">Popular campus route</p>
                 </div>
               </div>
-              <span className="hidden rounded-full bg-brand-50 px-2.5 py-1 text-[11px] font-bold text-brand-800 ring-1 ring-inset ring-brand-200 sm:inline">Live preview</span>
+              <span className="hidden rounded-full bg-brand-50 px-2.5 py-1 text-[11px] font-bold text-brand-800 ring-1 ring-inset ring-brand-200 sm:inline">Route map</span>
             </div>
             <div className="relative aspect-[4/3.2]">
               <MapView
@@ -146,27 +143,24 @@ export function HeroSection() {
                 travelPulse
                 padding={86}
                 showLandmarks={false}
-                onRendererChange={setRenderer}
-                ariaLabel={`Example route: ${active.chain}`}
+                ariaLabel={`Route map: ${active.chain}`}
               />
             </div>
-            {!floating && (
-              <dl className="grid grid-cols-3 divide-x border-t text-center">
-                <div className="px-2 py-2.5">
-                  <dt className="text-[11px] text-muted-foreground">Smart match</dt>
-                  <dd className="font-display text-[13px] font-extrabold text-brand-700">94% · within 600 m</dd>
-                </div>
-                <div className="px-2 py-2.5">
-                  <dt className="text-[11px] text-muted-foreground">Arrives before class</dt>
-                  <dd className="font-display text-[13px] font-extrabold">~{active.arrival}</dd>
-                </div>
-                <div className="px-2 py-2.5">
-                  <dt className="text-[11px] text-muted-foreground">2 seats available</dt>
-                  <dd className="font-display text-[13px] font-extrabold text-brand-700">Free to ride</dd>
-                </div>
-              </dl>
-            )}
-            <div className="scrollbar-none flex gap-2 overflow-x-auto border-t bg-muted/50 px-3 py-3" role="tablist" aria-label="Example routes">
+            <dl className="grid grid-cols-3 divide-x border-t text-center">
+              <div className="px-2 py-2.5">
+                <dt className="text-[11px] text-muted-foreground">Distance (est.)</dt>
+                <dd className="font-display text-[13px] font-extrabold">~{active.distanceKm} km</dd>
+              </div>
+              <div className="px-2 py-2.5">
+                <dt className="text-[11px] text-muted-foreground">Morning trip (est.)</dt>
+                <dd className="font-display text-[13px] font-extrabold">~{active.durationMin} min</dd>
+              </div>
+              <div className="px-2 py-2.5">
+                <dt className="text-[11px] text-muted-foreground">Cost to ride</dt>
+                <dd className="font-display text-[13px] font-extrabold text-brand-700">Free</dd>
+              </div>
+            </dl>
+            <div className="scrollbar-none flex gap-2 overflow-x-auto border-t bg-muted/50 px-3 py-3" role="tablist" aria-label="Popular routes">
               {routes.map((route) => (
                 <button
                   key={route.id}
@@ -185,35 +179,6 @@ export function HeroSection() {
             </div>
           </div>
 
-          {floating && (
-            <>
-              <div className="absolute -left-3 top-16 hidden animate-float items-center gap-3 rounded-2xl border bg-card p-2.5 pr-4 shadow-raised sm:flex">
-                <MatchScore score={94} size="sm" caption={false} />
-                <div>
-                  <p className="text-[13px] font-bold leading-tight">94% match</p>
-                  <p className="text-xs text-muted-foreground">Passes within 600 m</p>
-                </div>
-              </div>
-              <div className="absolute -right-2 top-1/2 hidden animate-float items-center gap-2.5 rounded-2xl border bg-card px-3.5 py-2.5 shadow-raised [animation-delay:1.4s] sm:flex">
-                <span className="inline-flex size-8 items-center justify-center rounded-lg bg-saffron-50 text-saffron-600">
-                  <Clock className="size-4" aria-hidden="true" />
-                </span>
-                <div>
-                  <p className="text-[13px] font-bold leading-tight">Arrives ~{active.arrival}</p>
-                  <p className="text-xs text-muted-foreground">Before your 9 AM class</p>
-                </div>
-              </div>
-              <div className="absolute bottom-[4.6rem] left-5 hidden animate-float items-center gap-2.5 rounded-2xl border bg-card px-3.5 py-2.5 shadow-raised [animation-delay:2.6s] sm:flex">
-                <span className="inline-flex size-8 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-                  <Users className="size-4" aria-hidden="true" />
-                </span>
-                <div>
-                  <p className="text-[13px] font-bold leading-tight">Free to ride</p>
-                  <p className="text-xs text-muted-foreground">2 seats available</p>
-                </div>
-              </div>
-            </>
-          )}
         </motion.div>
       </div>
     </section>
