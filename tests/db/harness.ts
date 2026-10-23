@@ -113,8 +113,16 @@ export class TestDb {
       reset role;
       delete from auth.users;
       delete from public.audit_log;
+      delete from public.rate_limit_events;
+      delete from public.notification_outbox;
+      select set_config('request.headers', '', false);
       update public.app_settings set demo_mode = false;
     `);
+  }
+
+  /** Pretend the following calls arrive from this network address (as the API proxy would report it). */
+  async fromIp(ip: string): Promise<void> {
+    await this.pg.query(`select set_config('request.headers', $1, false)`, [JSON.stringify({ 'cf-connecting-ip': ip })]);
   }
 
   /** Query as whichever role is currently active. */

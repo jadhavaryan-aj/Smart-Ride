@@ -92,7 +92,8 @@ function adapterCalls(): Array<{ file: string; fn: string; keys: string[] }> {
 }
 
 /** Everything after the blanket REVOKE in the functions migration: the complete list of callable functions. */
-const grantSection = () => migrations.slice(migrations.indexOf('revoke execute on all functions in schema public'));
+// The final grant list (a later migration restates it after adding new functions).
+const grantSection = () => migrations.slice(migrations.lastIndexOf('revoke execute on all functions in schema public'));
 
 describe('frontend ↔ database contract', () => {
   const functions = sqlFunctions();
