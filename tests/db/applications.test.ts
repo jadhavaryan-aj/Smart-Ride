@@ -381,6 +381,27 @@ describe('application statistics', () => {
   });
 });
 
+describe('the administrators’ queue view', () => {
+  it('lists applications (and only applications) with the member’s details for administrators', async () => {
+    const [first] = await makeApplicants(2);
+    const bystander = await db.createUser('Bystander', { email: 'bystander@example.com' }); // never applied
+    const rows = await db.as(admin, () => db.sql<{ user_id: string; full_name: string; email: string; role: string; has_document: boolean; application_ref: string }>('select * from public.application_queue order by email'));
+    expect(rows.map((r) => r.email)).toEqual(['applicant0@example.com', 'applicant1@example.com']);
+    expect(rows.find((r) => r.user_id === first)).toMatchObject({ role: 'student', has_document: true });
+    expect(rows.every((r) => REF.test(r.application_ref))).toBe(true);
+    expect(rows.some((r) => r.user_id === bystander)).toBe(false);
+    // The queue never exposes where the document is stored.
+    expect(Object.keys(rows[0]!)).not.toContain('document_path');
+  });
+
+  it('shows a member nothing but their own application, and visitors nothing at all', async () => {
+    const [first, second] = await makeApplicants(2);
+    expect((await db.as(first!, () => db.sql<{ user_id: string }>('select user_id from public.application_queue'))).map((r) => r.user_id)).toEqual([first]);
+    expect((await db.as(second!, () => db.sql<{ user_id: string }>('select user_id from public.application_queue'))).map((r) => r.user_id)).toEqual([second]);
+    expect((await db.rejects(() => db.asAnon(() => db.sql('select * from public.application_queue')))).code).toBe(FORBIDDEN);
+  });
+});
+
 describe('housekeeping', () => {
   it('purges old rate-limit rows and delivered notifications but keeps recent ones', async () => {
     await apply(applicant);

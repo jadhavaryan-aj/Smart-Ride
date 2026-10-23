@@ -34,6 +34,7 @@ import type {
   SmokingPolicy,
   UserPreferences,
   VehicleType,
+  RejectionCode,
   VerificationMethod,
   VerificationStatus,
 } from '@/types/domain';
@@ -250,6 +251,15 @@ export interface VerificationRow {
   reviewed_at: string | null;
   created_at: string;
   updated_at: string;
+  application_ref: string | null;
+  submitted_at: string | null;
+  review_started_at: string | null;
+  applicant_name: string | null;
+  applicant_dob: string | null;
+  document_path: string | null;
+  ocr_used: boolean;
+  rejection_code: RejectionCode | null;
+  tags: string[];
 }
 
 export interface LiveRow {
@@ -563,6 +573,16 @@ export function toVerification(row: VerificationRow): CampusVerification {
     reviewedAt: row.reviewed_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    applicationRef: row.application_ref,
+    submittedAt: row.submitted_at,
+    reviewStartedAt: row.review_started_at,
+    applicantName: row.applicant_name,
+    applicantDob: row.applicant_dob,
+    // The path itself is private; members and the interface only need to know a document exists.
+    hasDocument: row.document_path !== null,
+    ocrUsed: row.ocr_used,
+    rejectionCode: row.rejection_code,
+    tags: row.tags ?? [],
   };
 }
 

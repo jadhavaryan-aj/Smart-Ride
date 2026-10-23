@@ -1,12 +1,13 @@
 import { errors } from '@/lib/errors';
 import { computeAnalytics, type AnalyticsRide } from '@/lib/analytics';
+import { DOCUMENT_LINK_SECONDS, MAX_BULK, MAX_TAGS, localDayBounds, normaliseTag, rejectionMessage, stageOf } from '@/lib/applications';
 import { can, type Permission } from '@/lib/permissions';
 import { sanitizeText } from '@/lib/sanitize';
 import { formatTime } from '@/lib/time';
-import type { AdminService, AdminUserDetail } from '@/types/api';
-import type { AdminUserRow, CampusVerification, Page, ReportView } from '@/types/domain';
+import type { AdminService, AdminUserDetail, BulkReviewResult, ReviewInput } from '@/types/api';
+import type { AdminApplicationRow, AdminUserRow, ApplicationStats, CampusVerification, Page, ReportView } from '@/types/domain';
 import { appendAudit, cancelRideRecord, firstNameOf, pushNotification, seatsHeld } from './actions';
-import { forbid, type LocalContext } from './context';
+import { forbid, type Emit, type LocalContext } from './context';
 import type { DbShape, ProfileRecord, VerificationRecord } from './db';
 import type { Views } from './views';
 
@@ -46,6 +47,56 @@ function userRow(d: DbShape, v: Views, profile: ProfileRecord): AdminUserRow {
     memberSince: profile.memberSince,
     isDemo: profile.isDemo,
   };
+}
+
+/** One review decision, shared by the single and bulk entry points. Mirrors _review_application in the database. */
+function decide(d: DbShape, emit: Emit, now: Date, adminId: string, userId: string, input: ReviewInput): VerificationRecord {
+  const profile = d.profiles.find((p) => p.id === userId);
+  const record = d.verifications.find((r) => r.userId === userId);
+  if (!profile || !record) throw errors.notFound('That application');
+  const note = input.note ? sanitizeText(input.note, 300) : null;
+  const stamp = now.toISOString();
+  const data = record.applicationRef ? { applicationRef: record.applicationRef } : {};
+
+  if (input.decision === 'approve') {
+    profile.verificationStatus = 'verified';
+    record.status = 'verified';
+    record.reviewedAt = stamp;
+    record.reviewRequested = false;
+    record.rejectionReason = null;
+    record.rejectionCode = null;
+    appendAudit(d, now, adminId, 'verification.approved', userId, note);
+    pushNotification(d, emit, now, { userId, type: 'verification_update', title: 'Campus account verified', body: 'You can now find rides, offer rides and message drivers.', data });
+  } else if (input.decision === 'reject') {
+    if (!input.reasonCode) throw errors.validation('Choose a reason so the member knows what to fix.');
+    if (input.reasonCode === 'other' && !note) throw errors.validation('Add a short reason so the member knows what to fix.');
+    const message = rejectionMessage(input.reasonCode, note);
+    profile.verificationStatus = 'rejected';
+    record.status = 'rejected';
+    record.reviewedAt = stamp;
+    record.reviewRequested = false;
+    record.rejectionReason = message;
+    record.rejectionCode = input.reasonCode;
+    appendAudit(d, now, adminId, 'verification.rejected', userId, `${input.reasonCode}${note ? `: ${note}` : ''}`);
+    pushNotification(d, emit, now, {
+      userId,
+      type: 'verification_update',
+      title: 'Action required on your application',
+      body: `${message} You can upload a new document without re-entering your details.`,
+      data: { ...data, reasonCode: input.reasonCode, reupload: true },
+    });
+  } else {
+    profile.verificationStatus = 'pending';
+    record.status = 'pending';
+    record.reviewedAt = stamp;
+    record.reviewStartedAt = null;
+    record.rejectionReason = null;
+    record.rejectionCode = null;
+    appendAudit(d, now, adminId, 'verification.reset', userId, note);
+    pushNotification(d, emit, now, { userId, type: 'verification_update', title: 'Verification reset', body: 'Your verification is pending review again.', data });
+  }
+  record.updatedAt = stamp;
+  return record;
 }
 
 export function createAdminService(ctx: LocalContext): AdminService {
@@ -146,6 +197,216 @@ export function createAdminService(ctx: LocalContext): AdminService {
           verification: verification ? withoutSecrets(verification) : null,
           rides,
           reports,
+        };
+      });
+    },
+
+    async listApplications(query): Promise<Page<AdminApplicationRow>> {
+      await ctx.gate();
+      return ctx.query(({ d, actor }) => {
+        assertAdmin(actor, 'admin.users.manage');
+        const text = query.query?.trim().toLowerCase();
+        const from = query.from ? localDayBounds(query.from) : null;
+        const to = query.to ? localDayBounds(query.to) : null;
+        const tag = query.tag ? normaliseTag(query.tag) : null;
+        const rows = d.verifications
+          .flatMap((record) => {
+            const profile = d.profiles.find((p) => p.id === record.userId);
+            return record.applicationRef && profile ? [{ record, profile }] : [];
+          })
+          .filter(({ record }) => !query.stage || stageOf(record) === query.stage)
+          .filter(({ record }) => !from || (record.submittedAt !== null && record.submittedAt >= from.start))
+          .filter(({ record }) => !to || (record.submittedAt !== null && record.submittedAt <= to.end))
+          .filter(({ record }) => !query.domain || record.emailDomain === query.domain.trim().toLowerCase())
+          .filter(({ profile }) => !query.role || profile.role === query.role)
+          .filter(({ record }) => !query.tag || (tag !== null && record.tags.includes(tag)))
+          .filter(
+            ({ record, profile }) =>
+              !text ||
+              (record.applicationRef ?? '').toLowerCase().includes(text) ||
+              (record.studentIdRef ?? '').toLowerCase().includes(text) ||
+              (record.applicantName ?? '').toLowerCase().includes(text) ||
+              profile.fullName.toLowerCase().includes(text) ||
+              profile.email.toLowerCase().includes(text),
+          )
+          .sort((a, b) => (b.record.submittedAt ?? '').localeCompare(a.record.submittedAt ?? ''))
+          .map(
+            ({ record, profile }): AdminApplicationRow => ({
+              userId: record.userId,
+              applicationRef: record.applicationRef ?? '',
+              fullName: record.applicantName ?? profile.fullName,
+              email: profile.email,
+              role: profile.role,
+              emailDomain: record.emailDomain,
+              studentIdRef: record.studentIdRef,
+              stage: stageOf(record) ?? 'submitted',
+              submittedAt: record.submittedAt,
+              reviewedAt: record.reviewedAt,
+              tags: [...record.tags],
+              rejectionCode: record.rejectionCode,
+              hasDocument: record.hasDocument,
+              ocrUsed: record.ocrUsed,
+              accountStatus: profile.accountStatus,
+            }),
+          );
+        return paginate(rows, query.page, query.pageSize);
+      });
+    },
+
+    async startReview(userId) {
+      await ctx.gate();
+      return ctx.mutate(({ d, me, actor, emit, now }) => {
+        assertAdmin(actor, 'admin.users.manage');
+        const record = d.verifications.find((r) => r.userId === userId);
+        if (!record || !me) throw errors.notFound('That application');
+        // Idempotent: opening an application that is already under review (or decided) changes nothing.
+        if (record.status === 'pending' && record.reviewRequested && !record.reviewStartedAt) {
+          record.reviewStartedAt = now.toISOString();
+          record.updatedAt = record.reviewStartedAt;
+          appendAudit(d, now, me.id, 'verification.review_started', userId, record.applicationRef);
+          pushNotification(d, emit, now, {
+            userId,
+            type: 'verification_update',
+            title: 'Your application is under review',
+            body: `An administrator has started reviewing ${record.applicationRef ?? 'your application'}.`,
+            data: record.applicationRef ? { applicationRef: record.applicationRef } : {},
+          });
+        }
+        return withoutSecrets(record);
+      });
+    },
+
+    async reviewApplication(userId, input) {
+      await ctx.gate();
+      return ctx.mutate(({ d, me, actor, emit, now }) => {
+        assertAdmin(actor, 'admin.users.manage');
+        if (!me) throw errors.unauthenticated();
+        return withoutSecrets(decide(d, emit, now, me.id, userId, input));
+      });
+    },
+
+    async bulkReview(userIds, input): Promise<BulkReviewResult> {
+      await ctx.gate();
+      const ids = [...new Set(userIds)];
+      if (ids.length === 0) throw errors.validation('Select at least one application.');
+      if (ids.length > MAX_BULK) throw errors.validation(`Select up to ${MAX_BULK} applications at a time.`);
+      const note = input.note ? sanitizeText(input.note, 300) : null;
+      if (input.decision === 'reject') {
+        if (!input.reasonCode) throw errors.validation('Choose a reason so the members know what to fix.');
+        if (input.reasonCode === 'other' && !note) throw errors.validation('Add a short reason so the members know what to fix.');
+      }
+      return ctx.mutate(({ d, me, actor, emit, now }) => {
+        assertAdmin(actor, 'admin.users.manage');
+        if (!me) throw errors.unauthenticated();
+        const failed: BulkReviewResult['failed'] = [];
+        let processed = 0;
+        for (const userId of ids) {
+          try {
+            decide(d, emit, now, me.id, userId, input);
+            processed += 1;
+          } catch (error) {
+            failed.push({ userId, message: error instanceof Error ? error.message : 'Could not process this application.' });
+          }
+        }
+        return { processed, failed };
+      });
+    },
+
+    async tagApplications(userIds, tag, remove = false) {
+      await ctx.gate();
+      const normalised = normaliseTag(tag);
+      if (!normalised) throw errors.validation('Tags are 2–24 characters: letters, numbers, spaces, - and _.');
+      const ids = [...new Set(userIds)];
+      if (ids.length === 0 || ids.length > MAX_BULK) throw errors.validation(`Select between 1 and ${MAX_BULK} applications.`);
+      return ctx.mutate(({ d, me, actor, now }) => {
+        assertAdmin(actor, 'admin.users.manage');
+        if (!me) throw errors.unauthenticated();
+        let changed = 0;
+        for (const userId of ids) {
+          const record = d.verifications.find((r) => r.userId === userId);
+          if (!record) continue;
+          if (remove) {
+            if (!record.tags.includes(normalised)) continue;
+            record.tags = record.tags.filter((t) => t !== normalised);
+          } else {
+            if (record.tags.includes(normalised) || record.tags.length >= MAX_TAGS) continue;
+            record.tags = [...record.tags, normalised];
+          }
+          appendAudit(d, now, me.id, remove ? 'verification.untagged' : 'verification.tagged', userId, normalised);
+          changed += 1;
+        }
+        return changed;
+      });
+    },
+
+    async getApplicationDocument(userId) {
+      await ctx.gate();
+      return ctx.query(({ d, actor }) => {
+        assertAdmin(actor, 'admin.users.manage');
+        const record = d.verifications.find((r) => r.userId === userId);
+        if (!record?.hasDocument) return null;
+        // The offline backend keeps no files: show a clearly labelled stand-in instead.
+        const svg =
+          '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400"><rect width="640" height="400" rx="18" fill="#eef2f7"/>' +
+          '<rect x="36" y="44" width="150" height="190" rx="10" fill="#cfd8e3"/><rect x="214" y="60" width="300" height="20" rx="6" fill="#cfd8e3"/>' +
+          '<rect x="214" y="104" width="220" height="16" rx="6" fill="#dbe3ec"/><rect x="214" y="140" width="260" height="16" rx="6" fill="#dbe3ec"/>' +
+          '<text x="320" y="330" font-family="sans-serif" font-size="18" text-anchor="middle" fill="#5b6b80">Placeholder — the offline backend does not store documents</text></svg>';
+        return { url: `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`, expiresAt: new Date(ctx.now().getTime() + DOCUMENT_LINK_SECONDS * 1000).toISOString() };
+      });
+    },
+
+    async getApplicationAudit(userId) {
+      await ctx.gate();
+      return ctx.query(({ d, v, actor }) => {
+        assertAdmin(actor, 'admin.users.manage');
+        return d.audit
+          .filter((entry) => entry.targetId === userId && entry.action.startsWith('verification.'))
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .slice(0, 50)
+          .map((entry) => ({
+            id: entry.id,
+            action: entry.action,
+            actorId: entry.actorId,
+            actorName: v.profileMap.get(entry.actorId)?.fullName ?? 'Former member',
+            detail: entry.detail,
+            ipAddress: null,
+            createdAt: entry.createdAt,
+          }));
+      });
+    },
+
+    async getApplicationStats(): Promise<ApplicationStats> {
+      await ctx.gate();
+      return ctx.query(({ d, actor }) => {
+        assertAdmin(actor, 'admin.users.manage');
+        const applications = d.verifications.filter((r) => r.applicationRef);
+        const approved = applications.filter((r) => r.status === 'verified');
+        const rejected = applications.filter((r) => r.status === 'rejected');
+        const pending = applications.filter((r) => r.status === 'pending' && r.reviewRequested);
+        const hours = approved
+          .filter((r) => r.submittedAt && r.reviewedAt && r.reviewedAt >= r.submittedAt)
+          .map((r) => (new Date(r.reviewedAt!).getTime() - new Date(r.submittedAt!).getTime()) / 3_600_000);
+        const today = new Date(ctx.now());
+        today.setHours(0, 0, 0, 0);
+        const trend = Array.from({ length: 30 }, (_, i) => {
+          const start = new Date(today);
+          start.setDate(today.getDate() - (29 - i));
+          const end = new Date(start);
+          end.setDate(start.getDate() + 1);
+          const within = (action: string[]) =>
+            d.audit.filter((entry) => action.includes(entry.action) && entry.createdAt >= start.toISOString() && entry.createdAt < end.toISOString()).length;
+          const label = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+          return { date: label, submitted: within(['verification.submitted', 'verification.reuploaded']), approved: within(['verification.approved']) };
+        });
+        return {
+          total: applications.length,
+          pending: pending.length,
+          underReview: pending.filter((r) => r.reviewStartedAt).length,
+          approved: approved.length,
+          rejected: rejected.length,
+          approvalRate: approved.length + rejected.length === 0 ? null : Math.round((1000 * approved.length) / (approved.length + rejected.length)) / 10,
+          avgProcessingHours: hours.length === 0 ? null : Math.round((10 * hours.reduce((a, b) => a + b, 0)) / hours.length) / 10,
+          trend,
         };
       });
     },

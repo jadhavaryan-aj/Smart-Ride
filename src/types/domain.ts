@@ -22,6 +22,10 @@ export interface PlaceRef extends LatLng {
 export type Role = 'student' | 'faculty' | 'staff' | 'admin';
 export type VerificationStatus = 'pending' | 'verified' | 'rejected';
 export type VerificationMethod = 'campus_email' | 'manual_review' | 'demo';
+/** Where an ID-review application is: what the member sees on the Track page and administrators filter by. */
+export type ApplicationStage = 'submitted' | 'under_review' | 'action_required' | 'approved';
+/** The standard reasons an administrator can give when an application needs attention. */
+export type RejectionCode = 'document_unreadable' | 'expired_id' | 'name_mismatch' | 'ineligible_applicant' | 'other';
 export type AccountStatus = 'active' | 'suspended';
 export type Gender = 'female' | 'male' | 'non_binary' | 'undisclosed';
 export type VehicleType = 'car' | 'bike';
@@ -178,6 +182,32 @@ export interface CampusVerification {
   reviewedAt: ISODateString | null;
   createdAt: ISODateString;
   updatedAt: ISODateString;
+  /** Public Application ID (SR-XXXXXXXX), issued when an ID-review application is submitted. */
+  applicationRef: string | null;
+  submittedAt: ISODateString | null;
+  reviewStartedAt: ISODateString | null;
+  /** Name as written on the ID document. */
+  applicantName: string | null;
+  /** Date of birth as written on the ID document (YYYY-MM-DD). */
+  applicantDob: string | null;
+  hasDocument: boolean;
+  /** True when some fields were pre-filled from the document by text recognition. */
+  ocrUsed: boolean;
+  rejectionCode: RejectionCode | null;
+  tags: string[];
+}
+
+/** What a visitor sees when looking an application up with its ID and contact details. */
+export interface ApplicationTracking {
+  applicationRef: string;
+  stage: ApplicationStage;
+  submittedAt: ISODateString | null;
+  updatedAt: ISODateString;
+  reviewStartedAt: ISODateString | null;
+  reviewedAt: ISODateString | null;
+  rejectionCode: RejectionCode | null;
+  rejectionReason: string | null;
+  canReupload: boolean;
 }
 
 /* ------------------------------------------------------------------ rides */
@@ -378,6 +408,11 @@ export interface NotificationData {
   threadUserId?: ID;
   userId?: ID;
   reportId?: ID;
+  /** ID-review application the notification is about. */
+  applicationRef?: string;
+  reasonCode?: RejectionCode;
+  /** True when the member can fix the problem by uploading a new document. */
+  reupload?: boolean;
 }
 
 export interface AppNotification {
@@ -501,6 +536,55 @@ export interface DensityCell {
   lat: number;
   lng: number;
   count: number;
+}
+
+/** One line of the administrators' application queue. */
+export interface AdminApplicationRow {
+  userId: ID;
+  applicationRef: string;
+  fullName: string;
+  email: string;
+  role: Role;
+  emailDomain: string;
+  studentIdRef: string | null;
+  stage: ApplicationStage;
+  submittedAt: ISODateString | null;
+  reviewedAt: ISODateString | null;
+  tags: string[];
+  rejectionCode: RejectionCode | null;
+  hasDocument: boolean;
+  ocrUsed: boolean;
+  accountStatus: AccountStatus;
+}
+
+export interface ApplicationStats {
+  total: number;
+  pending: number;
+  underReview: number;
+  approved: number;
+  rejected: number;
+  /** Percentage of decided applications that were approved; null until one has been decided. */
+  approvalRate: number | null;
+  /** Average hours from submission to approval; null until one has been approved. */
+  avgProcessingHours: number | null;
+  /** The last 30 days, oldest first. */
+  trend: Array<{ date: string; submitted: number; approved: number }>;
+}
+
+export interface AuditEntryView {
+  id: ID;
+  action: string;
+  actorId: ID | null;
+  actorName: string;
+  detail: string | null;
+  ipAddress: string | null;
+  createdAt: ISODateString;
+}
+
+export interface DocumentLink {
+  url: string;
+  /** Signed links stop working after 15 minutes. */
+  expiresAt: ISODateString;
 }
 
 export interface AdminAnalytics {

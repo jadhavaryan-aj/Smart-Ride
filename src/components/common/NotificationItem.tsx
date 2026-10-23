@@ -39,7 +39,7 @@ export function notificationHref(notification: AppNotification, isAdmin = false)
     case 'driver_approaching':
       return rideId ? `/rides/${rideId}/live` : '/my-rides';
     case 'verification_update':
-      return '/verify';
+      return notification.data.reupload ? '/verify?reupload=1' : '/verify';
     case 'report_update':
       return isAdmin ? '/admin/reports' : '/safety';
     default:

@@ -1,10 +1,16 @@
 import type {
   AccountStatus,
   AdminAnalytics,
+  AdminApplicationRow,
   AdminRideRow,
   AdminUserRow,
   AppNotification,
+  ApplicationStage,
+  ApplicationStats,
+  ApplicationTracking,
+  AuditEntryView,
   CampusVerification,
+  DocumentLink,
   EmergencyContact,
   ID,
   ImpactSummary,
@@ -24,6 +30,7 @@ import type {
   Rating,
   RatingInput,
   Recurrence,
+  RejectionCode,
   Report,
   ReportCategory,
   ReportStatus,
@@ -88,8 +95,27 @@ export interface VerificationService {
   sendCode(): Promise<{ demoCode?: string }>;
   confirmCode(code: string): Promise<CampusVerification>;
   submitManualReview(input: { studentIdRef: string; note?: string }): Promise<CampusVerification>;
+  /** Submits an ID-review application: details plus a photo of the ID, which is stored privately. */
+  submitApplication(input: ApplicationInput): Promise<CampusVerification>;
+  /** After an "action required", replaces only the document — nothing else has to be entered again. */
+  reuploadDocument(document: Blob): Promise<CampusVerification>;
+  /** Public status lookup: Application ID plus the e-mail or phone number used to sign up. No account needed. */
+  track(input: { ref: string; contact: string }): Promise<ApplicationTracking>;
   /** Development shortcut — rejected by the backend unless demo mode is enabled. */
   demoVerify(): Promise<CampusVerification>;
+}
+
+export interface ApplicationInput {
+  studentIdRef: string;
+  /** Name as written on the ID. */
+  fullName: string;
+  /** Date of birth as written on the ID, YYYY-MM-DD; optional. */
+  dateOfBirth?: string | null;
+  note?: string;
+  /** The (already compressed) photo of the ID. */
+  document: Blob;
+  /** Whether any fields were pre-filled by text recognition. */
+  ocrUsed?: boolean;
 }
 
 export interface CreateRideInput {
@@ -213,8 +239,55 @@ export interface AdminUserDetail {
   reports: ReportView[];
 }
 
+export interface ApplicationQuery {
+  page: number;
+  pageSize: number;
+  /** Matches the Application ID, ID reference, name or e-mail. */
+  query?: string;
+  stage?: ApplicationStage;
+  /** Submitted on or after this local date (YYYY-MM-DD). */
+  from?: string;
+  /** Submitted on or before this local date (YYYY-MM-DD). */
+  to?: string;
+  /** Institution: the e-mail domain the member signed up with. */
+  domain?: string;
+  /** Applicant type. */
+  role?: Role;
+  tag?: string;
+}
+
+export interface ReviewInput {
+  decision: 'approve' | 'reject' | 'reset';
+  /** Required when rejecting. */
+  reasonCode?: RejectionCode;
+  /** Required when the reason is "other"; otherwise added after the standard wording. */
+  note?: string;
+}
+
+export interface BulkReviewInput {
+  decision: 'approve' | 'reject';
+  reasonCode?: RejectionCode;
+  note?: string;
+}
+
+export interface BulkReviewResult {
+  processed: number;
+  failed: Array<{ userId: ID; message: string }>;
+}
+
 export interface AdminService {
   getAnalytics(): Promise<AdminAnalytics>;
+  listApplications(query: ApplicationQuery): Promise<Page<AdminApplicationRow>>;
+  /** Marks an application "under review" (and tells the member). Safe to call repeatedly. */
+  startReview(userId: ID): Promise<CampusVerification>;
+  reviewApplication(userId: ID, input: ReviewInput): Promise<CampusVerification>;
+  /** Up to 100 at a time; every application is decided on its own, so one failure never blocks the rest. */
+  bulkReview(userIds: ID[], input: BulkReviewInput): Promise<BulkReviewResult>;
+  tagApplications(userIds: ID[], tag: string, remove?: boolean): Promise<number>;
+  /** A signed link to the member's ID document that stops working after 15 minutes; null when none was uploaded. */
+  getApplicationDocument(userId: ID): Promise<DocumentLink | null>;
+  getApplicationAudit(userId: ID): Promise<AuditEntryView[]>;
+  getApplicationStats(): Promise<ApplicationStats>;
   listUsers(query: AdminUserQuery): Promise<Page<AdminUserRow>>;
   getUserDetail(userId: ID): Promise<AdminUserDetail>;
   setVerification(userId: ID, status: VerificationStatus, reason?: string): Promise<void>;

@@ -207,6 +207,16 @@ export function buildSeed(now: Date = new Date()): DbShape {
       reviewedAt: verification === 'rejected' ? daysAgo(10).toISOString() : verification === 'verified' ? joined : null,
       createdAt: joined,
       updatedAt: joined,
+      // The one seeded ID-review applicant has an Application ID and a (placeholder) document, so the admin queue has something to show.
+      applicationRef: person.manualReview ? `SR-${person.key.toUpperCase().padEnd(8, '0').slice(0, 8)}` : null,
+      submittedAt: person.manualReview ? joined : null,
+      reviewStartedAt: null,
+      applicantName: person.manualReview ? person.name : null,
+      applicantDob: null,
+      hasDocument: Boolean(person.manualReview),
+      ocrUsed: false,
+      rejectionCode: verification === 'rejected' ? 'other' : null,
+      tags: [],
       code: null,
       codeExpiresAt: null,
     });

@@ -2,10 +2,11 @@ import type { AuthError } from '@supabase/supabase-js';
 import { rateLimits } from '@/config/rules';
 import { ApiError, errors } from '@/lib/errors';
 import { summarizeImpact, type ImpactRecord } from '@/lib/impact';
+import { APPLICATION_REF_PATTERN, DOCUMENT_BUCKET, DOCUMENT_TYPES, MAX_DOCUMENT_BYTES } from '@/lib/applications';
 import { sanitizeLine, sanitizePhone, sanitizeText } from '@/lib/sanitize';
-import { manualVerificationSchema, preferencesSchema, profileSchema, signUpSchema, zodFieldErrors } from '@/lib/validation';
+import { applicantDetailsSchema, manualVerificationSchema, preferencesSchema, profileSchema, signUpSchema, zodFieldErrors } from '@/lib/validation';
 import type { AuthService, ProfileService, VerificationService } from '@/types/api';
-import type { Page, Profile, Review, VehicleType } from '@/types/domain';
+import type { ApplicationStage, ApplicationTracking, Page, Profile, RejectionCode, Review, VehicleType } from '@/types/domain';
 import { assertUuid, rpc, unwrap, unwrapPage, type SupabaseContext } from './db';
 import { toApiError } from './errors';
 import {
@@ -316,6 +317,27 @@ export function createVerificationService(ctx: SupabaseContext): VerificationSer
     return row;
   }
 
+  /** Stores the photo in the member's own folder of the private bucket and returns its path. */
+  async function uploadDocument(userId: string, file: Blob): Promise<string> {
+    const extension = DOCUMENT_EXTENSIONS[file.type];
+    if (!extension || !(DOCUMENT_TYPES as readonly string[]).includes(file.type)) throw errors.validation('Choose a JPEG, PNG or WebP photo of your ID.');
+    if (file.size === 0) throw errors.validation('That photo looks empty. Please choose another one.');
+    if (file.size > MAX_DOCUMENT_BYTES) throw errors.validation('That photo is too large — try one under 2 MB.');
+    const path = `${userId}/${Date.now()}-${randomToken()}.${extension}`;
+    const { error } = await client.storage.from(DOCUMENT_BUCKET).upload(path, file, { contentType: file.type, upsert: false });
+    if (error) throw new ApiError('unknown', 'We couldn’t upload that photo. Check your connection and try again.');
+    return path;
+  }
+
+  /** Best effort: a photo that never made it into an application should not linger in the bucket. */
+  async function discardDocument(path: string): Promise<void> {
+    try {
+      await client.storage.from(DOCUMENT_BUCKET).remove([path]);
+    } catch {
+      // An orphaned file is invisible to everyone but administrators and harms nothing.
+    }
+  }
+
   return {
     async getMine() {
       return toVerification(await mine());
@@ -351,8 +373,85 @@ export function createVerificationService(ctx: SupabaseContext): VerificationSer
       return toVerification(row);
     },
 
+    async submitApplication(input) {
+      const parsed = applicantDetailsSchema.safeParse({
+        fullName: input.fullName,
+        studentIdRef: input.studentIdRef,
+        dateOfBirth: input.dateOfBirth ?? '',
+        note: input.note,
+      });
+      if (!parsed.success) throw errors.validation('Please check the highlighted fields.', zodFieldErrors(parsed.error));
+      const id = await ctx.requireUserId();
+      ctx.limiter.assert('application', rateLimits.application);
+      const path = await uploadDocument(id, input.document);
+      try {
+        const row = await rpc<VerificationRow>(client, 'submit_verification_application', {
+          p_student_id_ref: parsed.data.studentIdRef,
+          p_note: parsed.data.note ? sanitizeText(parsed.data.note, 300) : null,
+          p_applicant_name: sanitizeLine(parsed.data.fullName, 80),
+          p_applicant_dob: parsed.data.dateOfBirth || null,
+          p_document_path: path,
+          p_ocr_used: Boolean(input.ocrUsed),
+        });
+        return toVerification(row);
+      } catch (error) {
+        await discardDocument(path);
+        throw error;
+      }
+    },
+
+    async reuploadDocument(document) {
+      const id = await ctx.requireUserId();
+      ctx.limiter.assert('application', rateLimits.application);
+      const path = await uploadDocument(id, document);
+      try {
+        return toVerification(await rpc<VerificationRow>(client, 'reupload_verification_document', { p_document_path: path }));
+      } catch (error) {
+        await discardDocument(path);
+        throw error;
+      }
+    },
+
+    async track({ ref, contact }) {
+      const applicationRef = ref.trim().toUpperCase();
+      if (!APPLICATION_REF_PATTERN.test(applicationRef) || contact.trim().length < 5) {
+        throw errors.validation('Enter your Application ID (like SR-ABCD2345) and the email or phone number you applied with.');
+      }
+      ctx.limiter.assert('track', rateLimits.track);
+      const found = await rpc<TrackingPayload | null>(client, 'track_application', { p_ref: applicationRef, p_contact: contact.trim() });
+      // One answer for "no such ID" and "wrong contact", so the page never reveals which applications exist.
+      if (!found) throw new ApiError('not_found', 'We couldn’t find an application with those details. Check the ID and the email or phone number you applied with.');
+      return toTracking(found);
+    },
+
     async demoVerify() {
       return toVerification(await rpc<VerificationRow>(client, 'demo_verify_me'));
     },
   };
+}
+
+/* ------------------------------------------------------- application documents */
+
+const DOCUMENT_EXTENSIONS: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+
+interface TrackingPayload {
+  applicationRef: string;
+  stage: ApplicationStage;
+  submittedAt: string | null;
+  updatedAt: string;
+  reviewStartedAt: string | null;
+  reviewedAt: string | null;
+  rejectionCode: RejectionCode | null;
+  rejectionReason: string | null;
+  canReupload: boolean;
+}
+
+function toTracking(payload: TrackingPayload): ApplicationTracking {
+  return { ...payload };
+}
+
+function randomToken(): string {
+  const bytes = new Uint8Array(6);
+  globalThis.crypto.getRandomValues(bytes);
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }

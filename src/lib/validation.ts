@@ -67,6 +67,33 @@ export const manualVerificationSchema = z.object({
 });
 export type ManualVerificationValues = z.infer<typeof manualVerificationSchema>;
 
+/** A real calendar date (no 31 February), not in the future and not absurdly old. */
+export function isPlausibleBirthDate(value: string, today: Date = new Date()): boolean {
+  if (!DATE_PATTERN.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number) as [number, number, number];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return false;
+  return year >= 1920 && date.getTime() <= today.getTime();
+}
+
+/** Step 1 of the ID-review application: what the member types (or confirms after text recognition). */
+export const applicantDetailsSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, 'Enter your full name as it appears on your ID')
+    .max(80, 'Name is too long')
+    .regex(NAME_PATTERN, "Use letters, spaces, . ' and - only"),
+  studentIdRef: manualVerificationSchema.shape.studentIdRef,
+  /** YYYY-MM-DD, or empty when the member prefers not to say. */
+  dateOfBirth: z
+    .string()
+    .trim()
+    .refine((value) => value === '' || isPlausibleBirthDate(value), 'Enter a real date as YYYY-MM-DD, or leave it empty'),
+  note: z.string().trim().max(300, 'Keep the note under 300 characters').optional(),
+});
+export type ApplicantDetailsValues = z.infer<typeof applicantDetailsSchema>;
+
 /* ------------------------------------------------------------- profile */
 
 export const profileSchema = z.object({

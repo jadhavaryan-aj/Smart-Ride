@@ -2152,6 +2152,20 @@ language sql immutable as $$
   end;
 $$;
 
+-- The administrators' queue: one row per application with the member's name, e-mail and role.
+-- security_invoker means the caller's own row-level security applies: administrators see every application,
+-- a member would only ever see their own.
+create view public.application_queue with (security_invoker = true) as
+  select cv.user_id, cv.application_ref, cv.status, cv.review_requested, cv.review_started_at, cv.submitted_at, cv.reviewed_at,
+         cv.email_domain, cv.student_id_ref, cv.applicant_name, cv.rejection_code, cv.tags,
+         (cv.document_path is not null) as has_document, cv.ocr_used,
+         p.full_name, p.email, p.role, p.account_status
+    from public.campus_verifications cv
+    join public.profiles p on p.id = cv.user_id
+   where cv.application_ref is not null;
+revoke all on public.application_queue from anon, authenticated;
+grant select on public.application_queue to authenticated;
+
 create or replace function public._rejection_label(p_code text) returns text
 language sql immutable as $$
   select case p_code

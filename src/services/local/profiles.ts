@@ -1,9 +1,11 @@
 import { rateLimits } from '@/config/rules';
+import { APPLICATION_REF_PATTERN, DOCUMENT_TYPES, MAX_DOCUMENT_BYTES, contactMatches, generateApplicationRef, stageOf } from '@/lib/applications';
 import { errors } from '@/lib/errors';
 import { summarizeImpact, type ImpactRecord } from '@/lib/impact';
 import { can } from '@/lib/permissions';
 import { sanitizeLine, sanitizePhone, sanitizeText } from '@/lib/sanitize';
 import {
+  applicantDetailsSchema,
   manualVerificationSchema,
   preferencesSchema,
   profileSchema,
@@ -12,7 +14,7 @@ import {
 import { shortName } from '@/utils/format';
 import type { ProfileService, VerificationService } from '@/types/api';
 import type { Page, Review } from '@/types/domain';
-import { pushNotification } from './actions';
+import { appendAudit, pushNotification } from './actions';
 import type { LocalContext } from './context';
 import { forbid } from './context';
 import { randomCode } from './crypto';
@@ -157,6 +159,17 @@ export function createProfileService(ctx: LocalContext): ProfileService {
   };
 }
 
+/** Same checks as the private bucket: image types only, and small. */
+function checkDocument(file: Blob): void {
+  if (!(DOCUMENT_TYPES as readonly string[]).includes(file.type)) throw errors.validation('Choose a JPEG, PNG or WebP photo of your ID.');
+  if (file.size === 0) throw errors.validation('That photo looks empty. Please choose another one.');
+  if (file.size > MAX_DOCUMENT_BYTES) throw errors.validation('That photo is too large — try one under 2 MB.');
+}
+
+function newRef(d: { verifications: Array<{ applicationRef: string | null }> }): string {
+  return generateApplicationRef(new Set(d.verifications.flatMap((v) => (v.applicationRef ? [v.applicationRef] : []))));
+}
+
 export function createVerificationService(ctx: LocalContext): VerificationService {
   const mine = (): VerificationRecord => {
     const userId = ctx.requireMe();
@@ -241,10 +254,116 @@ export function createVerificationService(ctx: LocalContext): VerificationServic
         record.studentIdRef = sanitizeLine(parsed.data.studentIdRef, 30);
         record.note = parsed.data.note ? sanitizeText(parsed.data.note, 300) : null;
         record.rejectionReason = null;
+        record.rejectionCode = null;
+        record.reviewStartedAt = null;
+        record.submittedAt = now.toISOString();
+        record.applicationRef ??= newRef(d);
         record.updatedAt = now.toISOString();
         me.verificationStatus = 'pending';
         return publicView(record);
       });
+    },
+
+    async submitApplication(input) {
+      await ctx.gate();
+      const parsed = applicantDetailsSchema.safeParse({
+        fullName: input.fullName,
+        studentIdRef: input.studentIdRef,
+        dateOfBirth: input.dateOfBirth ?? '',
+        note: input.note,
+      });
+      if (!parsed.success) throw errors.validation('Please check the highlighted fields.', zodFieldErrors(parsed.error));
+      checkDocument(input.document);
+      const userId = ctx.requireMe();
+      ctx.limiter.assert(`application:${userId}`, rateLimits.application);
+      return ctx.mutate(({ d, me, now, emit }) => {
+        if (!me || me.id !== userId) throw errors.unauthenticated();
+        const record = d.verifications.find((v) => v.userId === userId)!;
+        if (record.status === 'verified') throw errors.conflict('Your account is already verified.');
+        record.method = 'manual_review';
+        record.status = 'pending';
+        record.reviewRequested = true;
+        record.studentIdRef = sanitizeLine(parsed.data.studentIdRef, 30);
+        record.note = parsed.data.note ? sanitizeText(parsed.data.note, 300) : null;
+        record.applicantName = sanitizeLine(parsed.data.fullName, 80);
+        record.applicantDob = parsed.data.dateOfBirth || null;
+        record.hasDocument = true;
+        record.ocrUsed = Boolean(input.ocrUsed);
+        record.rejectionReason = null;
+        record.rejectionCode = null;
+        record.reviewStartedAt = null;
+        record.submittedAt = now.toISOString();
+        record.updatedAt = record.submittedAt;
+        record.applicationRef ??= newRef(d);
+        me.verificationStatus = 'pending';
+        appendAudit(d, now, me.id, 'verification.submitted', me.id, record.applicationRef);
+        pushNotification(d, emit, now, {
+          userId: me.id,
+          type: 'verification_update',
+          title: 'Application submitted',
+          body: `Your application ${record.applicationRef} is with an administrator. You can follow it any time from the Track page.`,
+          data: { applicationRef: record.applicationRef },
+        });
+        return publicView(record);
+      });
+    },
+
+    async reuploadDocument(document) {
+      await ctx.gate();
+      checkDocument(document);
+      const userId = ctx.requireMe();
+      ctx.limiter.assert(`application:${userId}`, rateLimits.application);
+      return ctx.mutate(({ d, me, now, emit }) => {
+        if (!me || me.id !== userId) throw errors.unauthenticated();
+        const record = d.verifications.find((v) => v.userId === userId)!;
+        if (!record.applicationRef || record.status !== 'rejected') throw errors.validation('There is no application waiting for a new document.');
+        record.hasDocument = true;
+        record.status = 'pending';
+        record.reviewRequested = true;
+        record.rejectionReason = null;
+        record.rejectionCode = null;
+        record.reviewStartedAt = null;
+        record.submittedAt = now.toISOString();
+        record.updatedAt = record.submittedAt;
+        me.verificationStatus = 'pending';
+        appendAudit(d, now, me.id, 'verification.reuploaded', me.id, record.applicationRef);
+        pushNotification(d, emit, now, {
+          userId: me.id,
+          type: 'verification_update',
+          title: 'New document received',
+          body: `Thanks — application ${record.applicationRef} is back with an administrator.`,
+          data: { applicationRef: record.applicationRef },
+        });
+        return publicView(record);
+      });
+    },
+
+    async track({ ref, contact }) {
+      await ctx.gate();
+      const applicationRef = ref.trim().toUpperCase();
+      if (!APPLICATION_REF_PATTERN.test(applicationRef) || contact.trim().length < 5) {
+        throw errors.validation('Enter your Application ID (like SR-ABCD2345) and the email or phone number you applied with.');
+      }
+      ctx.limiter.assert('track', rateLimits.track);
+      ctx.limiter.assert(`track:${applicationRef}`, { max: 10, windowMs: 3_600_000 });
+      const found = ctx.query(({ d }) => {
+        const record = d.verifications.find((v) => v.applicationRef === applicationRef);
+        const profile = record ? d.profiles.find((p) => p.id === record.userId) : undefined;
+        return record && profile && contactMatches(contact, profile) ? record : null;
+      });
+      // One answer for "no such ID" and "wrong contact", so the page never reveals which applications exist.
+      if (!found) throw errors.notFound('An application with those details');
+      return {
+        applicationRef,
+        stage: stageOf(found) ?? 'submitted',
+        submittedAt: found.submittedAt,
+        updatedAt: found.updatedAt,
+        reviewStartedAt: found.reviewStartedAt,
+        reviewedAt: found.reviewedAt,
+        rejectionCode: found.rejectionCode,
+        rejectionReason: found.rejectionReason,
+        canReupload: found.status === 'rejected',
+      };
     },
 
     async demoVerify() {

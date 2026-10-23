@@ -1,8 +1,9 @@
 import { computeAnalytics, type AnalyticsProfile, type AnalyticsRide } from '@/lib/analytics';
-import { errors } from '@/lib/errors';
+import { DOCUMENT_BUCKET, DOCUMENT_LINK_SECONDS, MAX_BULK, localDayBounds, normaliseTag, stageOf } from '@/lib/applications';
+import { ApiError, errors } from '@/lib/errors';
 import { sanitizeText } from '@/lib/sanitize';
-import type { AdminService, AdminUserDetail } from '@/types/api';
-import type { AdminRideRow, AdminUserRow, Page, ReportView, RideStatus } from '@/types/domain';
+import type { AdminService, AdminUserDetail, ApplicationQuery, BulkReviewResult } from '@/types/api';
+import type { AdminApplicationRow, AdminRideRow, AdminUserRow, ApplicationStats, AuditEntryView, Page, ReportView, RideStatus, Role } from '@/types/domain';
 import {
   RIDE_SELECT,
   assertUuid,
@@ -32,6 +33,41 @@ interface AnalyticsFacts {
   rides: AnalyticsRide[];
   openReports: number;
   pendingVerifications: number;
+}
+
+/** A row of the application_queue view: the application plus the member's name, e-mail and role. */
+interface QueueRow {
+  user_id: string;
+  application_ref: string;
+  status: VerificationRow['status'];
+  review_requested: boolean;
+  review_started_at: string | null;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  email_domain: string;
+  student_id_ref: string | null;
+  applicant_name: string | null;
+  rejection_code: VerificationRow['rejection_code'];
+  tags: string[];
+  has_document: boolean;
+  ocr_used: boolean;
+  full_name: string;
+  email: string;
+  role: Role;
+  account_status: ProfileRow['account_status'];
+}
+
+interface AuditRow {
+  id: string;
+  actor_id: string | null;
+  action: string;
+  detail: string | null;
+  ip_address: string | null;
+  created_at: string;
+}
+
+interface StatsPayload extends Omit<ApplicationStats, 'trend'> {
+  trend: ApplicationStats['trend'] | null;
 }
 
 function page<T>(rows: T[], count: number, pageNumber: number, pageSize: number): Page<T> {
@@ -156,6 +192,153 @@ export function createAdminService(ctx: SupabaseContext): AdminService {
         rides,
         reports: await reportViews(reports),
       };
+    },
+
+    async listApplications(query: ApplicationQuery): Promise<Page<AdminApplicationRow>> {
+      let request = client.from('application_queue').select('*', { count: 'exact' });
+
+      if (query.stage === 'submitted' || query.stage === 'under_review') {
+        request = request.eq('status', 'pending').eq('review_requested', true);
+        request = query.stage === 'submitted' ? request.is('review_started_at', null) : request.not('review_started_at', 'is', null);
+      } else if (query.stage === 'action_required') {
+        request = request.eq('status', 'rejected');
+      } else if (query.stage === 'approved') {
+        request = request.eq('status', 'verified');
+      }
+
+      const from = query.from ? localDayBounds(query.from) : null;
+      const to = query.to ? localDayBounds(query.to) : null;
+      if (from) request = request.gte('submitted_at', from.start);
+      if (to) request = request.lte('submitted_at', to.end);
+      if (query.domain) request = request.eq('email_domain', query.domain.trim().toLowerCase());
+      if (query.role) request = request.eq('role', query.role);
+      if (query.tag) {
+        const tag = normaliseTag(query.tag);
+        if (!tag) return page([], 0, query.page, query.pageSize);
+        request = request.contains('tags', [tag]);
+      }
+      const text = filterText(query.query ?? '');
+      if (text) {
+        request = request.or(
+          [`application_ref.ilike.%${text}%`, `student_id_ref.ilike.%${text}%`, `applicant_name.ilike.%${text}%`, `full_name.ilike.%${text}%`, `email.ilike.%${text}%`].join(','),
+        );
+      }
+
+      const offset = (query.page - 1) * query.pageSize;
+      const { rows, count } = await unwrapPage<QueueRow>(
+        request.order('submitted_at', { ascending: false, nullsFirst: false }).range(offset, offset + query.pageSize - 1),
+      );
+      const items = rows.map((row): AdminApplicationRow => ({
+        userId: row.user_id,
+        applicationRef: row.application_ref,
+        fullName: row.applicant_name ?? row.full_name,
+        email: row.email,
+        role: row.role,
+        emailDomain: row.email_domain,
+        studentIdRef: row.student_id_ref,
+        stage: stageOf({ status: row.status, reviewRequested: row.review_requested, reviewStartedAt: row.review_started_at, applicationRef: row.application_ref }) ?? 'submitted',
+        submittedAt: row.submitted_at,
+        reviewedAt: row.reviewed_at,
+        tags: row.tags ?? [],
+        rejectionCode: row.rejection_code,
+        hasDocument: row.has_document,
+        ocrUsed: row.ocr_used,
+        accountStatus: row.account_status,
+      }));
+      return page(items, count, query.page, query.pageSize);
+    },
+
+    async startReview(userId) {
+      assertUuid(userId, 'That application');
+      return toVerification(await rpc<VerificationRow>(client, 'admin_start_review', { p_user_id: userId }));
+    },
+
+    async reviewApplication(userId, input) {
+      assertUuid(userId, 'That application');
+      const note = input.note ? sanitizeText(input.note, 300) : null;
+      if (input.decision === 'reject') {
+        if (!input.reasonCode) throw errors.validation('Choose a reason so the member knows what to fix.');
+        if (input.reasonCode === 'other' && !note) throw errors.validation('Add a short reason so the member knows what to fix.');
+      }
+      return toVerification(
+        await rpc<VerificationRow>(client, 'admin_review_application', {
+          p_user_id: userId,
+          p_decision: input.decision,
+          p_reason_code: input.decision === 'reject' ? (input.reasonCode ?? null) : null,
+          p_note: note,
+        }),
+      );
+    },
+
+    async bulkReview(userIds, input): Promise<BulkReviewResult> {
+      const ids = unique(userIds);
+      if (ids.length === 0) throw errors.validation('Select at least one application.');
+      if (ids.length > MAX_BULK) throw errors.validation(`Select up to ${MAX_BULK} applications at a time.`);
+      ids.forEach((id) => assertUuid(id, 'That application'));
+      const note = input.note ? sanitizeText(input.note, 300) : null;
+      if (input.decision === 'reject') {
+        if (!input.reasonCode) throw errors.validation('Choose a reason so the members know what to fix.');
+        if (input.reasonCode === 'other' && !note) throw errors.validation('Add a short reason so the members know what to fix.');
+      }
+      return rpc<BulkReviewResult>(client, 'admin_bulk_review', {
+        p_user_ids: ids,
+        p_decision: input.decision,
+        p_reason_code: input.decision === 'reject' ? (input.reasonCode ?? null) : null,
+        p_note: note,
+      });
+    },
+
+    async tagApplications(userIds, tag, remove = false) {
+      const normalised = normaliseTag(tag);
+      if (!normalised) throw errors.validation('Tags are 2–24 characters: letters, numbers, spaces, - and _.');
+      const ids = unique(userIds);
+      if (ids.length === 0 || ids.length > MAX_BULK) throw errors.validation(`Select between 1 and ${MAX_BULK} applications.`);
+      ids.forEach((id) => assertUuid(id, 'That application'));
+      return rpc<number>(client, 'admin_tag_applications', { p_user_ids: ids, p_tag: normalised, p_remove: remove });
+    },
+
+    async getApplicationDocument(userId) {
+      assertUuid(userId, 'That application');
+      const row = await unwrap<{ document_path: string | null } | null>(
+        client.from('campus_verifications').select('document_path').eq('user_id', userId).maybeSingle(),
+      );
+      if (!row?.document_path) return null;
+      const { data, error } = await client.storage.from(DOCUMENT_BUCKET).createSignedUrl(row.document_path, DOCUMENT_LINK_SECONDS);
+      if (error || !data) throw new ApiError('unknown', 'The document could not be opened. Try again in a moment.');
+      return { url: data.signedUrl, expiresAt: new Date(Date.now() + DOCUMENT_LINK_SECONDS * 1000).toISOString() };
+    },
+
+    async getApplicationAudit(userId): Promise<AuditEntryView[]> {
+      assertUuid(userId, 'That application');
+      const rows = await unwrap<AuditRow[]>(
+        client
+          .from('audit_log')
+          .select('id, actor_id, action, detail, ip_address, created_at')
+          .eq('target_id', userId)
+          .like('action', 'verification.%')
+          .order('created_at', { ascending: false })
+          .limit(50),
+      );
+      const actorIds = unique(rows.flatMap((row) => (row.actor_id ? [row.actor_id] : [])));
+      const names = new Map<string, string>();
+      if (actorIds.length) {
+        const actors = await unwrap<Array<{ id: string; full_name: string }>>(client.from('profiles').select('id, full_name').in('id', actorIds));
+        for (const actor of actors) names.set(actor.id, actor.full_name);
+      }
+      return rows.map((row) => ({
+        id: row.id,
+        action: row.action,
+        actorId: row.actor_id,
+        actorName: row.actor_id ? (names.get(row.actor_id) ?? 'Former member') : 'System',
+        detail: row.detail,
+        ipAddress: row.ip_address,
+        createdAt: row.created_at,
+      }));
+    },
+
+    async getApplicationStats(): Promise<ApplicationStats> {
+      const stats = await rpc<StatsPayload>(client, 'admin_application_stats');
+      return { ...stats, trend: stats.trend ?? [] };
     },
 
     async setVerification(userId, status, reason) {

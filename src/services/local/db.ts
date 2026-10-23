@@ -25,7 +25,7 @@ import type { RideCore } from '@/lib/rides';
  */
 
 /** Bump when the stored shape changes — older documents are discarded and re-seeded. */
-export const DB_VERSION = 7; // 7: campus name restored (6: renamed, 5: prices removed) — older stored demo data is re-seeded
+export const DB_VERSION = 8; // 8: ID-review applications (7: campus name restored, 6: renamed, 5: prices removed) — older stored demo data is re-seeded
 
 export interface UserRecord {
   id: ID;

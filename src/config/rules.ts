@@ -73,4 +73,8 @@ export const rateLimits = {
   request: { max: 8, windowMs: 60_000 },
   report: { max: 5, windowMs: 3_600_000 },
   search: { max: 40, windowMs: 60_000 },
+  /** ID-review submissions and document re-uploads (the database enforces 5 per member and 20 per network per hour). */
+  application: { max: 5, windowMs: 3_600_000 },
+  /** Status lookups on the public Track page (the database also limits each Application ID and each network address). */
+  track: { max: 8, windowMs: 60_000 },
 } as const;
