@@ -1,6 +1,14 @@
 import { rateLimits } from '@/config/rules';
-import { APPLICATION_REF_PATTERN, DOCUMENT_TYPES, MAX_DOCUMENT_BYTES, contactMatches, generateApplicationRef, stageOf } from '@/lib/applications';
-import { errors } from '@/lib/errors';
+import {
+  APPLICATION_REF_PATTERN,
+  DOCUMENT_TYPES,
+  MAX_DOCUMENT_BYTES,
+  TRACK_NOT_FOUND_MESSAGE,
+  contactMatches,
+  generateApplicationRef,
+  stageOf,
+} from '@/lib/applications';
+import { ApiError, errors } from '@/lib/errors';
 import { summarizeImpact, type ImpactRecord } from '@/lib/impact';
 import { can } from '@/lib/permissions';
 import { sanitizeLine, sanitizePhone, sanitizeText } from '@/lib/sanitize';
@@ -352,7 +360,7 @@ export function createVerificationService(ctx: LocalContext): VerificationServic
         return record && profile && contactMatches(contact, profile) ? record : null;
       });
       // One answer for "no such ID" and "wrong contact", so the page never reveals which applications exist.
-      if (!found) throw errors.notFound('An application with those details');
+      if (!found) throw new ApiError('not_found', TRACK_NOT_FOUND_MESSAGE);
       return {
         applicationRef,
         stage: stageOf(found) ?? 'submitted',

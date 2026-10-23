@@ -7,6 +7,10 @@ import type { ApplicationStage, CampusVerification, RejectionCode } from '@/type
 
 export const APPLICATION_REF_PATTERN = /^SR-[A-Z0-9]{8}$/;
 
+/** What the tracking page says when nothing matches — the same words for an unknown ID and a wrong contact. */
+export const TRACK_NOT_FOUND_MESSAGE =
+  'We couldn’t find an application with those details. Check the ID and the email or phone number you applied with.';
+
 /** Documents are compressed to at most this size before upload; the private bucket enforces the same limit. */
 export const MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
 /** The private storage bucket for ID documents. */

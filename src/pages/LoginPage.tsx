@@ -2,6 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, FlaskConical } from 'lucide-react';
 import { useForm } from 'react-hook-form';
+import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useApi, useAuth } from '@/app/providers';
 import { Callout, PasswordInput } from '@/components/common/form-bits';
@@ -15,7 +16,8 @@ import { toUserMessage } from '@/lib/errors';
 import { loginSchema, type LoginValues } from '@/lib/validation';
 
 export default function LoginPage() {
-  useDocumentTitle('Log in');
+  const { t } = useTranslation();
+  useDocumentTitle(t('auth.login.docTitle'));
   const api = useApi();
   const { status } = useAuth();
   const navigate = useNavigate();
@@ -52,36 +54,36 @@ export default function LoginPage() {
   const resetPassword = async () => {
     const email = getValues('email').trim();
     if (!email) {
-      toast.error('Enter your email first', 'We will send the reset link to that address.');
+      toast.error(t('auth.login.resetNeedsEmail'), t('auth.login.resetNeedsEmailBody'));
       return;
     }
     try {
       await api.auth.requestPasswordReset(email);
-      toast.success('Check your inbox', 'If that account exists, a reset link is on its way.');
+      toast.success(t('auth.login.resetSent'), t('auth.login.resetSentBody'));
     } catch (error) {
-      toast.error('Could not send reset link', toUserMessage(error));
+      toast.error(t('auth.login.resetFailed'), toUserMessage(error));
     }
   };
 
   return (
     <div>
-      <h1 className="font-display text-3xl font-extrabold tracking-tight">Welcome back</h1>
-      <p className="mt-2 text-muted-foreground">Log in to find and share rides with your campus community.</p>
+      <h1 className="font-display text-3xl font-extrabold tracking-tight">{t('auth.login.title')}</h1>
+      <p className="mt-2 text-muted-foreground">{t('auth.login.intro')}</p>
 
       <form onSubmit={handleSubmit((values) => signIn.mutate(values))} noValidate className="mt-8 space-y-5">
         {signIn.isError && <Callout tone="error">{toUserMessage(signIn.error)}</Callout>}
-        <FormField label="Email" htmlFor="email" error={errors.email?.message}>
+        <FormField label={t('auth.login.email')} htmlFor="email" error={errors.email?.message}>
           <Input id="email" type="email" autoComplete="email" inputMode="email" placeholder="you@vnrvjiet.in" aria-invalid={!!errors.email} aria-describedby={errors.email ? 'email-error' : undefined} {...register('email')} />
         </FormField>
-        <FormField label="Password" htmlFor="password" error={errors.password?.message}>
-          <PasswordInput id="password" autoComplete="current-password" placeholder="Your password" aria-invalid={!!errors.password} aria-describedby={errors.password ? 'password-error' : undefined} {...register('password')} />
+        <FormField label={t('auth.login.password')} htmlFor="password" error={errors.password?.message}>
+          <PasswordInput id="password" autoComplete="current-password" placeholder={t('auth.login.passwordPlaceholder')} aria-invalid={!!errors.password} aria-describedby={errors.password ? 'password-error' : undefined} {...register('password')} />
         </FormField>
         <Button type="submit" size="lg" className="w-full" loading={signIn.isPending}>
-          Log in
+          {t('auth.login.submit')}
         </Button>
         {!api.demo && (
           <button type="button" onClick={() => void resetPassword()} className="block w-full text-center text-sm font-medium text-brand-700 hover:underline">
-            Forgot your password?
+            {t('auth.login.forgot')}
           </button>
         )}
       </form>
@@ -91,7 +93,7 @@ export default function LoginPage() {
           <h2 id="demo-accounts" className="flex items-center gap-2 font-display text-sm font-bold text-saffron-700">
             <FlaskConical className="size-4" aria-hidden="true" /> Try a demo account
           </h2>
-          <p className="mt-1 text-xs text-saffron-700/80">Demo mode: sample members live in this browser. No password needed — pick someone to explore as.</p>
+          <p className="mt-1 text-xs text-saffron-700">Demo mode: sample members live in this browser. No password needed — pick someone to explore as.</p>
           {demoSignIn.isError && <Callout tone="error" className="mt-3">{toUserMessage(demoSignIn.error)}</Callout>}
           <ul className="mt-3 space-y-1.5">
             {api.demo.personas.map((persona) => (
@@ -116,9 +118,9 @@ export default function LoginPage() {
       )}
 
       <p className="mt-8 text-center text-sm text-muted-foreground">
-        New to SmartRide?{' '}
+        {t('auth.login.newHere')}{' '}
         <Link to="/signup" className="font-semibold text-brand-700 hover:underline">
-          Create an account
+          {t('auth.login.createAccount')}
         </Link>
       </p>
     </div>

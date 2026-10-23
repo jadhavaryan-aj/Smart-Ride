@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
-import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { cloneElement, isValidElement, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { Card } from '@/components/ui/primitives';
 import { Label } from '@/components/ui/form-controls';
 import { useCountUp } from '@/hooks/utility';
@@ -60,13 +60,26 @@ interface FormFieldProps {
 export function FormField({ label, htmlFor, error, hint, optional, children, className }: FormFieldProps) {
   const generated = useId();
   const id = htmlFor ?? generated;
+  const messageId = error ? `${id}-error` : hint ? `${id}-hint` : undefined;
+
+  // Tie the error (or hint) to the control so a screen reader reads it together with the field, and mark an
+  // invalid field as invalid (WCAG 1.3.1 and 3.3.1). Only a single control can be wired; fragments are left alone.
+  type ControlProps = { 'aria-describedby'?: string; 'aria-invalid'?: boolean | 'true' | 'false' };
+  const control =
+    messageId && isValidElement<ControlProps>(children)
+      ? cloneElement(children, {
+          'aria-describedby': [...new Set([...(children.props['aria-describedby']?.split(' ') ?? []), messageId])].filter(Boolean).join(' '),
+          'aria-invalid': children.props['aria-invalid'] ?? (error ? true : undefined),
+        })
+      : children;
+
   return (
     <div className={cn('space-y-1.5', className)}>
       <div className="flex items-baseline justify-between gap-2">
         <Label htmlFor={id}>{label}</Label>
         {optional && <span className="text-xs text-ink-400">Optional</span>}
       </div>
-      {children}
+      {control}
       {error ? (
         <p id={`${id}-error`} role="alert" className="text-[13px] font-medium text-destructive">
           {error}

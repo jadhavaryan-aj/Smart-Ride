@@ -9,3 +9,6 @@ coverage
 *.tsbuildinfo
 
 .vercel
+
+# Tesseract caches its language data in the working directory when it runs under Node
+*.traineddata

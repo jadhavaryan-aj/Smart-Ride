@@ -1,6 +1,7 @@
 import { Gift, Leaf, ShieldCheck } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { Logo } from '@/components/brand/brand';
 import { MapView } from '@/components/maps/MapCard';
@@ -49,12 +50,13 @@ function buildHeroRoute(definition: (typeof campusConfig.defaultRoutes)[number])
 }
 
 const TRUST = [
-  { icon: ShieldCheck, label: 'Verified campus members only' },
-  { icon: Gift, label: 'Free for everyone — no fares or fees' },
-  { icon: Leaf, label: 'Fewer vehicles on the road' },
-];
+  { icon: ShieldCheck, labelKey: 'hero.trustVerified' },
+  { icon: Gift, labelKey: 'hero.trustFree' },
+  { icon: Leaf, labelKey: 'hero.trustFewer' },
+] as const;
 
 export function HeroSection() {
+  const { t } = useTranslation();
   const reduce = useReducedMotion();
   const routes = useMemo(() => campusConfig.defaultRoutes.slice(0, 5).map(buildHeroRoute), []);
   const [activeId, setActiveId] = useState(routes[0]!.id);
@@ -78,7 +80,7 @@ export function HeroSection() {
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-brand-500 opacity-60 motion-reduce:hidden" />
               <span className="relative inline-flex size-2 rounded-full bg-brand-600" />
             </span>
-            Built for {campusConfig.collegeShortName} · Campus pilot
+            {t('hero.badge', { college: campusConfig.collegeShortName })}
           </motion.div>
 
           <motion.div
@@ -86,32 +88,32 @@ export function HeroSection() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.05 }}
           >
-            <p className="mt-6 font-display text-sm font-extrabold uppercase tracking-[0.42em] text-brand-700">Smart Ride</p>
+            <p className="mt-6 font-display text-sm font-extrabold uppercase tracking-[0.42em] text-brand-700">{t('hero.eyebrow')}</p>
             <h1 className="mt-3 font-display text-[2.6rem] font-extrabold leading-[1.04] tracking-tight text-ink-900 sm:text-5xl lg:text-[3.6rem]">
-              Your campus.
+              {t('hero.line1')}
               <br />
-              Your route.
+              {t('hero.line2')}
               <br />
-              <span className="text-brand-700">Your ride.</span>
+              <span className="text-brand-700">{t('hero.line3')}</span>
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-ink-600">
-              Find verified students travelling your way, share the ride for free, and make campus travel smarter.
+              {t('hero.sub')}
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Button asChild size="lg" className="sm:min-w-44">
-                <Link to="/find-ride">Find a Ride</Link>
+                <Link to="/find-ride">{t('hero.findRide')}</Link>
               </Button>
               <Button asChild size="lg" variant="outline" className="sm:min-w-44">
-                <Link to="/offer-ride">Offer a Ride</Link>
+                <Link to="/offer-ride">{t('hero.offerRide')}</Link>
               </Button>
             </div>
             <ul className="mt-9 grid gap-3 sm:grid-cols-3">
-              {TRUST.map(({ icon: Icon, label }) => (
-                <li key={label} className="flex items-center gap-2.5 text-[13px] font-medium text-ink-600">
+              {TRUST.map(({ icon: Icon, labelKey }) => (
+                <li key={labelKey} className="flex items-center gap-2.5 text-[13px] font-medium text-ink-600">
                   <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
                     <Icon className="size-4" aria-hidden="true" />
                   </span>
-                  {label}
+                  {t(labelKey)}
                 </li>
               ))}
             </ul>
@@ -130,10 +132,10 @@ export function HeroSection() {
                 <Logo markOnly size="sm" />
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-bold text-ink-900">{active.chain}</p>
-                  <p className="text-xs text-muted-foreground">Popular campus route</p>
+                  <p className="text-xs text-muted-foreground">{t('hero.popularRoute')}</p>
                 </div>
               </div>
-              <span className="hidden rounded-full bg-brand-50 px-2.5 py-1 text-[11px] font-bold text-brand-800 ring-1 ring-inset ring-brand-200 sm:inline">Route map</span>
+              <span className="hidden rounded-full bg-brand-50 px-2.5 py-1 text-[11px] font-bold text-brand-800 ring-1 ring-inset ring-brand-200 sm:inline">{t('hero.routeMap')}</span>
             </div>
             <div className="relative aspect-[4/3.2]">
               <MapView
@@ -143,24 +145,24 @@ export function HeroSection() {
                 travelPulse
                 padding={86}
                 showLandmarks={false}
-                ariaLabel={`Route map: ${active.chain}`}
+                ariaLabel={t('hero.mapLabel', { route: active.chain })}
               />
             </div>
             <dl className="grid grid-cols-3 divide-x border-t text-center">
               <div className="px-2 py-2.5">
-                <dt className="text-[11px] text-muted-foreground">Distance (est.)</dt>
+                <dt className="text-[11px] text-muted-foreground">{t('hero.distance')}</dt>
                 <dd className="font-display text-[13px] font-extrabold">~{active.distanceKm} km</dd>
               </div>
               <div className="px-2 py-2.5">
-                <dt className="text-[11px] text-muted-foreground">Morning trip (est.)</dt>
+                <dt className="text-[11px] text-muted-foreground">{t('hero.morningTrip')}</dt>
                 <dd className="font-display text-[13px] font-extrabold">~{active.durationMin} min</dd>
               </div>
               <div className="px-2 py-2.5">
-                <dt className="text-[11px] text-muted-foreground">Cost to ride</dt>
-                <dd className="font-display text-[13px] font-extrabold text-brand-700">Free</dd>
+                <dt className="text-[11px] text-muted-foreground">{t('hero.cost')}</dt>
+                <dd className="font-display text-[13px] font-extrabold text-brand-700">{t('hero.free')}</dd>
               </div>
             </dl>
-            <div className="scrollbar-none flex gap-2 overflow-x-auto border-t bg-muted/50 px-3 py-3" role="tablist" aria-label="Popular routes">
+            <div className="scrollbar-none flex gap-2 overflow-x-auto border-t bg-muted/50 px-3 py-3" role="tablist" aria-label={t('hero.popularRoutes')}>
               {routes.map((route) => (
                 <button
                   key={route.id}

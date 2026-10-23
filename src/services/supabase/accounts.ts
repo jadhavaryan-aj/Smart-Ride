@@ -2,7 +2,7 @@ import type { AuthError } from '@supabase/supabase-js';
 import { rateLimits } from '@/config/rules';
 import { ApiError, errors } from '@/lib/errors';
 import { summarizeImpact, type ImpactRecord } from '@/lib/impact';
-import { APPLICATION_REF_PATTERN, DOCUMENT_BUCKET, DOCUMENT_TYPES, MAX_DOCUMENT_BYTES } from '@/lib/applications';
+import { APPLICATION_REF_PATTERN, DOCUMENT_BUCKET, DOCUMENT_TYPES, MAX_DOCUMENT_BYTES, TRACK_NOT_FOUND_MESSAGE } from '@/lib/applications';
 import { sanitizeLine, sanitizePhone, sanitizeText } from '@/lib/sanitize';
 import { applicantDetailsSchema, manualVerificationSchema, preferencesSchema, profileSchema, signUpSchema, zodFieldErrors } from '@/lib/validation';
 import type { AuthService, ProfileService, VerificationService } from '@/types/api';
@@ -420,7 +420,7 @@ export function createVerificationService(ctx: SupabaseContext): VerificationSer
       ctx.limiter.assert('track', rateLimits.track);
       const found = await rpc<TrackingPayload | null>(client, 'track_application', { p_ref: applicationRef, p_contact: contact.trim() });
       // One answer for "no such ID" and "wrong contact", so the page never reveals which applications exist.
-      if (!found) throw new ApiError('not_found', 'We couldn’t find an application with those details. Check the ID and the email or phone number you applied with.');
+      if (!found) throw new ApiError('not_found', TRACK_NOT_FOUND_MESSAGE);
       return toTracking(found);
     },
 

@@ -26,5 +26,9 @@ export const qk = {
     rides: ['admin', 'rides'] as const,
     reports: ['admin', 'reports'] as const,
     user: (userId: ID) => ['admin', 'user', userId] as const,
+    applications: ['admin', 'applications'] as const,
+    applicationStats: ['admin', 'application-stats'] as const,
+    applicationDocument: (userId: ID) => ['admin', 'application-document', userId] as const,
+    applicationAudit: (userId: ID) => ['admin', 'application-audit', userId] as const,
   },
 };

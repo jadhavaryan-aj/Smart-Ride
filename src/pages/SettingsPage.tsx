@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useToast } from '@/components/ui/toast';
 import { campusConfig } from '@/config/campus';
 import { PreferencesForm, ProfileDetailsForm } from '@/features/profile/ProfileForms';
+import { DisplaySettings } from '@/features/settings/DisplaySettings';
 import { EmergencyContactsSection, SavedPlacesSection } from '@/features/settings/SafetySettings';
 import { useDocumentTitle } from '@/hooks/utility';
 import { toUserMessage } from '@/lib/errors';
@@ -28,7 +29,7 @@ function DemoTools() {
   return (
     <Card id="demo" className="scroll-mt-24 border-dashed border-saffron-300 bg-saffron-50/40">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-saffron-700">
+        <CardTitle as="h2" className="flex items-center gap-2 text-saffron-700">
           <FlaskConical className="size-4" aria-hidden="true" /> Demo tools
         </CardTitle>
         <CardDescription>Only visible in demo mode. Sample members are simulated so one person can explore both sides of SmartRide.</CardDescription>
@@ -108,7 +109,7 @@ export default function SettingsPage() {
       <div className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle>Account</CardTitle>
+            <CardTitle as="h2">Account</CardTitle>
             <CardDescription>Your sign-in email can’t be changed here.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-5">
@@ -133,9 +134,11 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
 
+        <DisplaySettings />
+
         <Card id="preferences" className="scroll-mt-24">
           <CardHeader>
-            <CardTitle>Travel preferences</CardTitle>
+            <CardTitle as="h2">Travel preferences</CardTitle>
             <CardDescription>Your starting filters in Find a ride and the defaults on rides you offer.</CardDescription>
           </CardHeader>
           <CardContent>
@@ -148,7 +151,7 @@ export default function SettingsPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Privacy</CardTitle>
+            <CardTitle as="h2">Privacy</CardTitle>
             <CardDescription>What SmartRide shares, and with whom.</CardDescription>
           </CardHeader>
           <CardContent>

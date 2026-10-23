@@ -76,22 +76,43 @@ export function isPlausibleBirthDate(value: string, today: Date = new Date()): b
   return year >= 1920 && date.getTime() <= today.getTime();
 }
 
-/** Step 1 of the ID-review application: what the member types (or confirms after text recognition). */
-export const applicantDetailsSchema = z.object({
-  fullName: z
-    .string()
-    .trim()
-    .min(2, 'Enter your full name as it appears on your ID')
-    .max(80, 'Name is too long')
-    .regex(NAME_PATTERN, "Use letters, spaces, . ' and - only"),
-  studentIdRef: manualVerificationSchema.shape.studentIdRef,
-  /** YYYY-MM-DD, or empty when the member prefers not to say. */
-  dateOfBirth: z
-    .string()
-    .trim()
-    .refine((value) => value === '' || isPlausibleBirthDate(value), 'Enter a real date as YYYY-MM-DD, or leave it empty'),
-  note: z.string().trim().max(300, 'Keep the note under 300 characters').optional(),
-});
+/** Error wording for the application form, so the interface can show it in the member's language. */
+export interface ApplicantMessages {
+  nameShort: string;
+  nameLong: string;
+  nameChars: string;
+  idShort: string;
+  idLong: string;
+  idChars: string;
+  dob: string;
+  note: string;
+}
+
+const ENGLISH_APPLICANT_MESSAGES: ApplicantMessages = {
+  nameShort: 'Enter your full name as it appears on your ID',
+  nameLong: 'Name is too long',
+  nameChars: "Use letters, spaces, . ' and - only",
+  idShort: 'Enter your roll number or employee ID',
+  idLong: 'That ID looks too long',
+  idChars: 'Use letters, numbers, / _ - only',
+  dob: 'Enter a real date as YYYY-MM-DD, or leave it empty',
+  note: 'Keep the note under 300 characters',
+};
+
+/** The ID-review application's details: what the member types (or confirms after text recognition). */
+export function createApplicantDetailsSchema(m: ApplicantMessages = ENGLISH_APPLICANT_MESSAGES) {
+  return z.object({
+    fullName: z.string().trim().min(2, m.nameShort).max(80, m.nameLong).regex(NAME_PATTERN, m.nameChars),
+    studentIdRef: z.string().trim().min(4, m.idShort).max(30, m.idLong).regex(/^[A-Za-z0-9/_-]+$/, m.idChars),
+    /** YYYY-MM-DD, or empty when the member prefers not to say. */
+    dateOfBirth: z
+      .string()
+      .trim()
+      .refine((value) => value === '' || isPlausibleBirthDate(value), m.dob),
+    note: z.string().trim().max(300, m.note).optional(),
+  });
+}
+export const applicantDetailsSchema = createApplicantDetailsSchema();
 export type ApplicantDetailsValues = z.infer<typeof applicantDetailsSchema>;
 
 /* ------------------------------------------------------------- profile */

@@ -1,21 +1,22 @@
-import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, Clock, FlaskConical, IdCard, Mail, ShieldAlert } from 'lucide-react';
+import { BadgeCheck, FlaskConical, Mail } from 'lucide-react';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
 import { useApi, useAuth } from '@/app/providers';
 import { Callout } from '@/components/common/form-bits';
 import { FormField } from '@/components/common/layout-bits';
 import { Button } from '@/components/ui/button';
-import { Input, Textarea } from '@/components/ui/form-controls';
+import { Input } from '@/components/ui/form-controls';
 import { Card } from '@/components/ui/primitives';
 import { Skeleton } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { campusConfig } from '@/config/campus';
 import { env } from '@/config/env';
+import { ApplicationStatusCard } from '@/features/verification/ApplicationStatusCard';
+import { ApplicationWizard } from '@/features/verification/ApplicationWizard';
+import { ReuploadPanel } from '@/features/verification/ReuploadPanel';
 import { qk } from '@/hooks/queryKeys';
+import { stageOf } from '@/lib/applications';
 import { toUserMessage } from '@/lib/errors';
-import { manualVerificationSchema, type ManualVerificationValues } from '@/lib/validation';
 import type { CampusVerification } from '@/types/domain';
 
 function Header({ icon: Icon, title, text, tone = 'brand' }: { icon: typeof Mail; title: string; text: string; tone?: 'brand' | 'saffron' | 'red' }) {
@@ -135,73 +136,12 @@ function CampusEmailStep() {
   );
 }
 
+/** Members without a campus address apply with their ID: a short wizard, then a tracked application. */
 function ManualReviewStep({ verification }: { verification: CampusVerification }) {
-  const api = useApi();
-  const queryClient = useQueryClient();
-  const toast = useToast();
-  const rejected = verification.status === 'rejected';
-  const waiting = verification.status === 'pending' && verification.reviewRequested;
-
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<ManualVerificationValues>({
-    resolver: zodResolver(manualVerificationSchema),
-    defaultValues: { studentIdRef: verification.studentIdRef ?? '', note: verification.note ?? '' },
-  });
-
-  const submit = useMutation({
-    mutationFn: (values: ManualVerificationValues) => api.verification.submitManualReview(values),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: qk.verification });
-      toast.success('Submitted for review', 'An administrator will confirm your details.');
-    },
-  });
-
-  if (waiting) {
-    return (
-      <div className="space-y-4">
-        <Header icon={Clock} tone="saffron" title="Your details are with an administrator" text="Manual reviews usually take a day. You’ll get a notification as soon as it’s done — nothing else to do." />
-        <dl className="grid gap-3 rounded-xl bg-muted/60 p-4 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-xs font-medium text-muted-foreground">ID reference</dt>
-            <dd className="mt-0.5 font-mono font-semibold">{verification.studentIdRef}</dd>
-          </div>
-          <div>
-            <dt className="text-xs font-medium text-muted-foreground">Status</dt>
-            <dd className="mt-0.5 font-semibold text-saffron-700">Pending review</dd>
-          </div>
-        </dl>
-      </div>
-    );
-  }
-
-  return (
-    <form onSubmit={handleSubmit((values) => submit.mutate(values))} noValidate className="space-y-5">
-      <Header
-        icon={rejected ? ShieldAlert : IdCard}
-        tone={rejected ? 'red' : 'saffron'}
-        title={rejected ? 'Verification wasn’t approved' : 'Your email isn’t a campus address'}
-        text={
-          rejected
-            ? 'You can fix the details below and submit again.'
-            : `That’s fine — submit your ${campusConfig.collegeShortName} roll number or employee ID and an administrator will review it. Until then you can browse your profile but not ride or offer rides.`
-        }
-      />
-      {rejected && verification.rejectionReason && <Callout tone="error" title="Reason from the reviewer">{verification.rejectionReason}</Callout>}
-      {submit.isError && <Callout tone="error">{toUserMessage(submit.error)}</Callout>}
-      <FormField label="Roll number / employee ID" htmlFor="mr-id" error={errors.studentIdRef?.message} hint="Only administrators can see this.">
-        <Input id="mr-id" autoComplete="off" placeholder="e.g. 22071A0501" aria-invalid={!!errors.studentIdRef} {...register('studentIdRef')} />
-      </FormField>
-      <FormField label="Note for the reviewer" htmlFor="mr-note" optional error={errors.note?.message}>
-        <Textarea id="mr-note" rows={3} maxLength={300} placeholder="e.g. I can show my ID card at the main gate." {...register('note')} />
-      </FormField>
-      <Button type="submit" loading={submit.isPending}>
-        {rejected ? 'Submit again' : 'Submit for review'}
-      </Button>
-    </form>
-  );
+  const stage = stageOf(verification);
+  if (stage === 'submitted' || stage === 'under_review') return <ApplicationStatusCard verification={verification} />;
+  if (verification.status === 'rejected' && verification.applicationRef) return <ReuploadPanel verification={verification} />;
+  return <ApplicationWizard verification={verification} />;
 }
 
 export function VerificationCard() {
@@ -258,7 +198,7 @@ export function VerificationCard() {
             <FlaskConical className="mt-0.5 size-4 shrink-0 text-saffron-600" aria-hidden="true" />
             <div>
               <p className="text-sm font-semibold text-saffron-700">Demo verification</p>
-              <p className="text-[13px] text-saffron-700/80">Development shortcut that skips the check. It is disabled on production backends.</p>
+              <p className="text-[13px] text-saffron-700">Development shortcut that skips the check. It is disabled on production backends.</p>
             </div>
           </div>
           <Button variant="outline" size="sm" className="shrink-0 border-saffron-300 bg-card" loading={demoVerify.isPending} onClick={() => demoVerify.mutate()}>

@@ -36,7 +36,7 @@ export function RideStatusStepper({ status, className, compact }: RideStatusStep
                 'relative z-10 inline-flex size-6 items-center justify-center rounded-full text-[10px] font-bold transition-colors',
                 done && 'bg-brand-600 text-white',
                 active && 'bg-card text-brand-800 ring-[3px] ring-brand-500',
-                !done && !active && 'bg-ink-100 text-ink-400',
+                !done && !active && 'bg-ink-100 text-ink-500',
               )}
             >
               {done ? <Check className="size-3.5" strokeWidth={3} aria-hidden="true" /> : index + 1}

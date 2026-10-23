@@ -61,7 +61,7 @@ export function EmergencyContactsSection() {
   return (
     <Card id="emergency" className="scroll-mt-24">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
+        <CardTitle as="h2" className="flex items-center gap-2">
           <Siren className="size-4 text-destructive" aria-hidden="true" /> Emergency contact
         </CardTitle>
         <CardDescription>Used by the Emergency and Share Ride Status buttons during a ride. Only you can see your contacts.</CardDescription>
@@ -158,7 +158,7 @@ export function SavedPlacesSection() {
   return (
     <Card id="places" className="scroll-mt-24">
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
+        <CardTitle as="h2" className="flex items-center gap-2">
           <Bookmark className="size-4 text-brand-700" aria-hidden="true" /> Saved places
         </CardTitle>
         <CardDescription>Shortcuts for the pickup box. Label one “Home” and your commute suggestions appear on the dashboard.</CardDescription>

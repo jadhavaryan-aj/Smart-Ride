@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { RequireAdmin, RequireAuth, RequireVerified } from '@/app/guards';
+import { OfflineBanner } from '@/components/layout/OfflineBanner';
 import { PublicLayout } from '@/components/layout/PublicLayout';
 import { PageSkeleton } from '@/components/ui/states';
 import { AuthLayout } from '@/features/auth/AuthLayout';
@@ -13,6 +14,7 @@ const HowItWorksPage = lazy(() => import('@/pages/HowItWorksPage'));
 const SafetyPage = lazy(() => import('@/pages/SafetyPage'));
 const AboutPage = lazy(() => import('@/pages/AboutPage'));
 const RoutesPage = lazy(() => import('@/pages/RoutesPage'));
+const TrackPage = lazy(() => import('@/pages/TrackPage'));
 const NotFoundPage = lazy(() => import('@/pages/NotFoundPage'));
 
 // Signed in
@@ -32,6 +34,7 @@ const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const AdminLayout = lazy(() => import('@/features/admin/shared').then((module) => ({ default: module.AdminLayout })));
 const AdminOverviewPage = lazy(() => import('@/pages/admin/AdminOverviewPage'));
 const AdminUsersPage = lazy(() => import('@/pages/admin/AdminUsersPage'));
+const AdminApplicationsPage = lazy(() => import('@/pages/admin/AdminApplicationsPage'));
 const AdminRidesPage = lazy(() => import('@/pages/admin/AdminRidesPage'));
 const AdminReportsPage = lazy(() => import('@/pages/admin/AdminReportsPage'));
 const AdminAnalyticsPage = lazy(() => import('@/pages/admin/AdminAnalyticsPage'));
@@ -58,6 +61,7 @@ export function AppRoutes() {
             <Route path="safety" element={<SafetyPage />} />
             <Route path="about" element={<AboutPage />} />
             <Route path="routes" element={<RoutesPage />} />
+        <Route path="track" element={<TrackPage />} />
           </Route>
 
           <Route element={<AuthLayout />}>
@@ -87,6 +91,7 @@ export function AppRoutes() {
               <Route path="admin" element={<AdminLayout />}>
                 <Route index element={<AdminOverviewPage />} />
                 <Route path="users" element={<AdminUsersPage />} />
+              <Route path="applications" element={<AdminApplicationsPage />} />
                 <Route path="rides" element={<AdminRidesPage />} />
                 <Route path="reports" element={<AdminReportsPage />} />
                 <Route path="analytics" element={<AdminAnalyticsPage />} />
@@ -107,6 +112,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <AppRoutes />
+      <OfflineBanner />
     </BrowserRouter>
   );
 }

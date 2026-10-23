@@ -3,6 +3,7 @@ import { ShieldCheck } from 'lucide-react';
 import { useApi } from '@/app/providers';
 import { MapCard } from '@/components/maps/MapCard';
 import { ErrorState, MapPlaceholder, StatsGridSkeleton } from '@/components/ui/states';
+import { ApplicationStatsPanel } from '@/features/admin/applications/ApplicationStatsPanel';
 import { CompletionCard, PeakTimesChart, PopularRoutesChart, RidesOverTimeChart, UserGrowthChart } from '@/features/admin/charts';
 import { qk } from '@/hooks/queryKeys';
 import { useDocumentTitle } from '@/hooks/utility';
@@ -28,6 +29,7 @@ export default function AdminAnalyticsPage() {
   return (
     <div className="space-y-6">
       <p className="text-xs text-muted-foreground">Generated {formatDateTime(data.generatedAt)}. CO₂ figures are estimates from the transparent model in Settings → “How is this calculated?”.</p>
+      <ApplicationStatsPanel />
       <div className="grid gap-6 xl:grid-cols-2">
         <RidesOverTimeChart data={data.ridesOverTime} />
         <UserGrowthChart data={data.userGrowth} />

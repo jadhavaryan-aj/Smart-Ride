@@ -6,6 +6,7 @@ import { StatsCard } from '@/components/common/layout-bits';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/primitives';
 import { ErrorState, StatsGridSkeleton } from '@/components/ui/states';
+import { ApplicationStatsPanel } from '@/features/admin/applications/ApplicationStatsPanel';
 import { PopularRoutesChart, RidesOverTimeChart } from '@/features/admin/charts';
 import { qk } from '@/hooks/queryKeys';
 import { useDocumentTitle } from '@/hooks/utility';
@@ -25,7 +26,7 @@ export default function AdminOverviewPage() {
         <Card className="flex flex-col gap-4 border-saffron-300 bg-saffron-50/60 p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-display text-base font-bold text-saffron-700">Needs attention</h2>
-            <p className="mt-1 text-sm text-saffron-700/90">
+            <p className="mt-1 text-sm text-saffron-700">
               {m.pendingVerifications > 0 && `${m.pendingVerifications} verification${m.pendingVerifications === 1 ? '' : 's'} awaiting manual review`}
               {m.pendingVerifications > 0 && m.openReports > 0 && ' · '}
               {m.openReports > 0 && `${m.openReports} open report${m.openReports === 1 ? '' : 's'}`}
@@ -34,7 +35,7 @@ export default function AdminOverviewPage() {
           <div className="flex flex-wrap gap-2">
             {m.pendingVerifications > 0 && (
               <Button asChild variant="outline" className="bg-card">
-                <Link to="/admin/users?verification=pending">Review members</Link>
+                <Link to="/admin/applications?stage=submitted">Review applications</Link>
               </Button>
             )}
             {m.openReports > 0 && (
@@ -56,6 +57,8 @@ export default function AdminOverviewPage() {
         <StatsCard icon={Leaf} label="Estimated CO₂ avoided" value={m.co2AvoidedKg} suffix=" kg" hint="Estimate" />
         <StatsCard icon={Flag} tone="rose" label="Reported incidents" value={m.openReports} hint="open or under review" />
       </section>
+
+      <ApplicationStatsPanel />
 
       <div className="grid gap-6 xl:grid-cols-2">
         <RidesOverTimeChart data={data.ridesOverTime} />

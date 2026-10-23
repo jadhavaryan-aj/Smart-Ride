@@ -2,11 +2,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Bell, LayoutDashboard, LayoutGrid, LogOut, Menu, MessageCircle, Route as RouteIcon, Search, ShieldAlert, SquarePlus, UserRound } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { Suspense, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { accountNav, adminNav, appNav, type NavItem } from '@/app/navigation';
+import { accountNav, adminNav, appNav, type NavItem, type NavKey } from '@/app/navigation';
 import { useApi, useAuth } from '@/app/providers';
 import { Logo, PoweredBy } from '@/components/brand/brand';
 import { VerifiedBadge } from '@/components/common/badges';
+import { LanguageSelector } from '@/components/common/LanguageSelector';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/menus';
@@ -31,6 +33,7 @@ function CountBadge({ count, className }: { count: number; className?: string })
 }
 
 function SidebarLink({ item, counts, onNavigate }: { item: NavItem; counts: Counts; onNavigate?: () => void }) {
+  const { t } = useTranslation();
   const Icon = item.icon;
   const count = item.badge ? counts[item.badge] : 0;
   return (
@@ -49,7 +52,7 @@ function SidebarLink({ item, counts, onNavigate }: { item: NavItem; counts: Coun
         <>
           {isActive && <span aria-hidden="true" className="absolute inset-y-2 -left-3 w-1 rounded-r-full bg-brand-600" />}
           <Icon className={cn('size-[18px]', isActive ? 'text-brand-700' : 'text-ink-400 group-hover:text-ink-600')} aria-hidden="true" />
-          <span className="flex-1">{item.label}</span>
+          <span className="flex-1">{item.labelKey ? t(item.labelKey) : item.label}</span>
           <CountBadge count={count} />
         </>
       )}
@@ -58,30 +61,31 @@ function SidebarLink({ item, counts, onNavigate }: { item: NavItem; counts: Coun
 }
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+  const { t } = useTranslation();
   const { profile, isAdmin } = useAuth();
   const counts = useUnreadCounts();
   return (
     <div className="flex h-full flex-col">
       <div className="px-6 pb-4 pt-6">
-        <Link to="/dashboard" onClick={onNavigate} aria-label="SmartRide home">
+        <Link to="/dashboard" onClick={onNavigate} aria-label={t('nav.homeLink')}>
           <Logo />
         </Link>
       </div>
-      <nav aria-label="Main" className="flex-1 space-y-6 overflow-y-auto px-3 pb-4">
+      <nav aria-label={t('nav.main')} className="flex-1 space-y-6 overflow-y-auto px-3 pb-4">
         <div className="space-y-1">
           {appNav.map((item) => (
             <SidebarLink key={item.to} item={item} counts={counts} onNavigate={onNavigate} />
           ))}
         </div>
         <div className="space-y-1">
-          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-400">Account</p>
+          <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-400">{t('nav.account')}</p>
           {accountNav.map((item) => (
             <SidebarLink key={item.to} item={item} counts={counts} onNavigate={onNavigate} />
           ))}
         </div>
         {isAdmin && (
           <div className="space-y-1">
-            <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-400">Administration</p>
+            <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-400">{t('nav.administration')}</p>
             {adminNav.map((item) => (
               <SidebarLink key={item.to} item={item} counts={counts} onNavigate={onNavigate} />
             ))}
@@ -105,6 +109,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 function UserMenu() {
+  const { t } = useTranslation();
   const api = useApi();
   const { profile, isAdmin } = useAuth();
   const navigate = useNavigate();
@@ -123,7 +128,7 @@ function UserMenu() {
         <button
           type="button"
           className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-          aria-label="Open account menu"
+          aria-label={t('nav.openAccountMenu')}
         >
           <UserAvatar name={profile.fullName} src={profile.avatarUrl} size="md" />
         </button>
@@ -135,19 +140,19 @@ function UserMenu() {
         </div>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => navigate('/profile')}>
-          <UserRound /> Profile
+          <UserRound /> {t('nav.profile')}
         </DropdownMenuItem>
         {accountNav
           .filter((item) => item.to !== '/profile')
           .map((item) => (
             <DropdownMenuItem key={item.to} onSelect={() => navigate(item.to)}>
-              <item.icon /> {item.label}
+              <item.icon /> {item.labelKey ? t(item.labelKey) : item.label}
             </DropdownMenuItem>
           ))}
         {isAdmin && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>Administration</DropdownMenuLabel>
+            <DropdownMenuLabel>{t('nav.administration')}</DropdownMenuLabel>
             <DropdownMenuItem onSelect={() => navigate('/admin')}>
               <LayoutGrid /> Admin dashboard
             </DropdownMenuItem>
@@ -155,7 +160,7 @@ function UserMenu() {
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem destructive onSelect={() => void signOut()}>
-          <LogOut /> Sign out
+          <LogOut /> {t('nav.signOut')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -163,14 +168,15 @@ function UserMenu() {
 }
 
 function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
+  const { t } = useTranslation();
   const { profile } = useAuth();
   const counts = useUnreadCounts();
   return (
     <header className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:px-8">
-      <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu" onClick={onOpenMenu}>
+      <Button variant="ghost" size="icon" className="lg:hidden" aria-label={t('nav.openMenu')} onClick={onOpenMenu}>
         <Menu />
       </Button>
-      <Link to="/dashboard" className="lg:hidden" aria-label="SmartRide home">
+      <Link to="/dashboard" className="lg:hidden" aria-label={t('nav.homeLink')}>
         <Logo size="sm" />
       </Link>
       <div className="flex-1" />
@@ -180,9 +186,10 @@ function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
           className="hidden items-center gap-1.5 rounded-full bg-saffron-50 px-3 py-1.5 text-xs font-semibold text-saffron-700 ring-1 ring-saffron-200 transition-colors hover:bg-saffron-100 sm:inline-flex"
         >
           <ShieldAlert className="size-3.5" aria-hidden="true" />
-          Finish campus verification
+          {t('nav.finishVerification')}
         </Link>
       )}
+      <LanguageSelector compact className="hidden sm:flex" />
       <Button asChild variant="ghost" size="icon" className="relative">
         <Link to="/notifications" aria-label={counts.notifications > 0 ? `Notifications, ${counts.notifications} unread` : 'Notifications'}>
           <Bell />
@@ -196,24 +203,25 @@ function Topbar({ onOpenMenu }: { onOpenMenu: () => void }) {
 
 interface BottomItem {
   to: string;
-  label: string;
+  labelKey: NavKey;
   icon: typeof Search;
   primary?: boolean;
   badge?: 'messages';
 }
 
 const BOTTOM_ITEMS: BottomItem[] = [
-  { to: '/dashboard', label: 'Home', icon: LayoutDashboard },
-  { to: '/find-ride', label: 'Find', icon: Search },
-  { to: '/offer-ride', label: 'Offer', icon: SquarePlus, primary: true },
-  { to: '/my-rides', label: 'Rides', icon: RouteIcon },
-  { to: '/messages', label: 'Chat', icon: MessageCircle, badge: 'messages' },
+  { to: '/dashboard', labelKey: 'nav.bottomHome', icon: LayoutDashboard },
+  { to: '/find-ride', labelKey: 'nav.bottomFind', icon: Search },
+  { to: '/offer-ride', labelKey: 'nav.bottomOffer', icon: SquarePlus, primary: true },
+  { to: '/my-rides', labelKey: 'nav.bottomRides', icon: RouteIcon },
+  { to: '/messages', labelKey: 'nav.bottomChat', icon: MessageCircle, badge: 'messages' },
 ];
 
 function BottomNav() {
+  const { t } = useTranslation();
   const counts = useUnreadCounts();
   return (
-    <nav aria-label="Primary" className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 backdrop-blur lg:hidden">
+    <nav aria-label={t('nav.primary')} className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 backdrop-blur lg:hidden">
       <ul className="mx-auto grid max-w-md grid-cols-5 items-end px-2 pt-1.5">
         {BOTTOM_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -250,7 +258,7 @@ function BottomNav() {
                         )}
                       </span>
                     )}
-                    <span>{item.label}</span>
+                    <span>{t(item.labelKey)}</span>
                   </>
                 )}
               </NavLink>
@@ -263,6 +271,7 @@ function BottomNav() {
 }
 
 export function AppShell() {
+  const { t } = useTranslation();
   useRealtimeSync();
   const [menuOpen, setMenuOpen] = useState(false);
   const location = useLocation();
@@ -274,15 +283,15 @@ export function AppShell() {
         href="#main-content"
         className="sr-only z-[100] rounded-lg bg-ink-900 px-4 py-2 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
       >
-        Skip to main content
+        {t('nav.skipToContent')}
       </a>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r bg-card lg:block">
         <SidebarContent />
       </aside>
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent side="left" hideClose className="p-0">
-          <SheetTitle className="sr-only">Menu</SheetTitle>
-          <SheetDescription className="sr-only">SmartRide navigation</SheetDescription>
+          <SheetTitle className="sr-only">{t('nav.menu')}</SheetTitle>
+          <SheetDescription className="sr-only">{t('nav.navigation')}</SheetDescription>
           <SidebarContent onNavigate={() => setMenuOpen(false)} />
         </SheetContent>
       </Sheet>

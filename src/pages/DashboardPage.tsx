@@ -61,7 +61,7 @@ export default function DashboardPage() {
               <p className="font-display font-bold text-saffron-700">
                 {profile.verificationStatus === 'rejected' ? 'Your verification needs attention' : 'Verify your campus account to start riding'}
               </p>
-              <p className="text-sm text-saffron-700/80">It only takes a minute. Until then you can set up your profile but not find or offer rides.</p>
+              <p className="text-sm text-saffron-700">It only takes a minute. Until then you can set up your profile but not find or offer rides.</p>
             </div>
           </div>
           <Button asChild variant="accent" className="shrink-0">

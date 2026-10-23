@@ -13,8 +13,8 @@ import { cn } from '@/utils/cn';
  */
 export const CHART_COLORS = { primary: '#0E8562', secondary: '#D97706', tertiary: '#2563EB', muted: '#A6B2B8' } as const;
 
-const GRID = '#e6eaec';
-const AXIS = { fontSize: 11, fill: '#5a6a73' } as const;
+export const GRID = '#e6eaec';
+export const AXIS = { fontSize: 11, fill: '#5a6a73' } as const;
 
 interface ChartCardProps {
   title: string;
@@ -104,7 +104,7 @@ interface ChartTooltipProps {
   unit?: string;
 }
 
-function ChartTooltip({ active, payload, label, unit = '' }: ChartTooltipProps) {
+export function ChartTooltip({ active, payload, label, unit = '' }: ChartTooltipProps) {
   if (!active || !payload?.length) return null;
   return (
     <div className="rounded-lg border bg-card px-3 py-2 text-xs shadow-raised">

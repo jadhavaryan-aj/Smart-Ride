@@ -5,7 +5,8 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'node_modules', 'coverage'] },
+  // supabase/functions runs on Deno (URL-style imports, `Deno` global), not in the browser or Node build.
+  { ignores: ['dist', 'node_modules', 'coverage', 'supabase/functions/*/index.ts'] },
   {
     files: ['**/*.{ts,tsx}'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
