@@ -1,7 +1,4 @@
-/**
- * Demo-only credential helpers. A production backend delegates this to Supabase Auth
- * (bcrypt/argon2 on the server) — browsers must never be the place passwords are stored.
- */
+/** Test backend helpers. The server supplies scrypt for credentials. */
 
 export function randomHex(bytes = 16): string {
   const array = new Uint8Array(bytes);

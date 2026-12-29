@@ -51,10 +51,7 @@ import type {
 } from './domain';
 import type { RideSearchQuery, SearchResult } from './matching';
 
-/**
- * Backend contract. The UI depends only on these interfaces, so the demo backend, the
- * Supabase adapter and a future Spring Boot / FastAPI client are interchangeable.
- */
+/** Service contract for the browser client and test fixtures. */
 
 export type Unsubscribe = () => void;
 
@@ -343,7 +340,7 @@ export interface DemoControls {
 }
 
 export interface SmartRideApi {
-  mode: 'demo' | 'supabase';
+  mode: 'demo' | 'server';
   auth: AuthService;
   profiles: ProfileService;
   verification: VerificationService;

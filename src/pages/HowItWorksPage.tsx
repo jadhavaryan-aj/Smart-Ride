@@ -16,7 +16,7 @@ const FEATURES = [
 const FAQ = [
   { q: 'Is SmartRide free?', a: 'Completely. There are no fares, no fees and no commission, and nothing is paid in the app or to the driver. If anyone asks you for money for a ride, please report it.' },
   { q: 'Why would a driver offer a free ride?', a: 'They are already making the trip. Offering a seat shares the journey with a verified campus member, takes a vehicle off the road and builds the community.' },
-  { q: 'Who can join?', a: 'Only verified campus members: students, faculty and staff who confirmed a campus email or were approved by an administrator.' },
+  { q: 'Who can join?', a: 'Only verified campus members: students, faculty and staff whose IDs were approved by an administrator.' },
   { q: 'What if my driver doesn’t show up?', a: 'Message them from the ride page, then report a no-show. Administrators review reports and repeat issues lead to suspension.' },
   { q: 'Is my location tracked all the time?', a: 'No. A driver’s position is shared with their passengers only while a ride is active. Nothing is shared before or after.' },
 ];

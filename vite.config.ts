@@ -36,23 +36,13 @@ export default defineConfig(({ mode }) => ({
           { name: 'Find a ride', short_name: 'Find a ride', url: '/find-ride' },
         ],
       },
-      workbox: {
-        // Single-page app: every navigation falls back to the cached shell, so the app opens offline.
-        navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /^\/rest\//, /^\/auth\//],
+      strategies: 'injectManifest',
+      srcDir: 'worker',
+      filename: 'sw.js',
+      injectManifest: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
-        // The charts library and the administrator pages are large and only administrators open them: keep them out of
-        // every member's first download and cache them the first time they are visited instead (rule below).
         globIgnores: ['**/assets/charts-*.js', '**/assets/Admin*.js'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
-        cleanupOutdatedCaches: true,
-        runtimeCaching: [
-          // File names carry a content hash, so a cached copy can never be stale.
-          { urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/assets\/.+\.(js|css)$/.test(url.pathname), handler: 'CacheFirst', options: { cacheName: 'smartride-assets', expiration: { maxEntries: 80 } } },
-          // Live data, sign-in and uploaded documents are never served from a cache.
-          { urlPattern: ({ url }) => url.hostname.endsWith('.supabase.co'), handler: 'NetworkOnly' },
-          { urlPattern: ({ url }) => /(^|\.)(google|googleapis|gstatic|mapbox)\.com$/.test(url.hostname), handler: 'NetworkOnly' },
-        ],
       },
     }),
   ],
@@ -68,7 +58,6 @@ export default defineConfig(({ mode }) => ({
         manualChunks(id: string) {
           if (!id.includes('node_modules')) return undefined;
           if (/[\\/](recharts|d3-[^\\/]+|victory-vendor|internmap|decimal\.js-light)[\\/]/.test(id)) return 'charts';
-          if (id.includes('@supabase')) return 'supabase';
           if (/[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) return 'react';
           if (/[\\/](motion|motion-dom|motion-utils|framer-motion)[\\/]/.test(id)) return 'motion';
           return undefined;
@@ -79,8 +68,7 @@ export default defineConfig(({ mode }) => ({
   test: {
     globals: true,
     environment: 'jsdom',
-    // Tests never talk to Google, Mapbox or a real Supabase project, even when .env.local holds live keys.
-    env: { VITE_MAP_PROVIDER: 'mock', VITE_SUPABASE_URL: '', VITE_SUPABASE_ANON_KEY: '' },
+    env: { VITE_MAP_PROVIDER: 'mock' },
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.ts'],
     css: false,

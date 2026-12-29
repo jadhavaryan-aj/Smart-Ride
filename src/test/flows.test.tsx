@@ -68,13 +68,13 @@ async function renderApp(
 const wait = { timeout: 15_000 };
 
 describe('public landing page', () => {
-  it('shows the hero, both calls to action and the AJ attribution', async () => {
+  it('shows the hero, both calls to action and the AJ & Co attribution', async () => {
     await renderApp('/');
     expect(await screen.findByRole('heading', { level: 1, name: /your campus\.\s*your route\.\s*your ride\./i })).toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /find a ride/i }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('link', { name: /offer a ride/i }).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/powered by/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('AJ').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Powered By').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('AJ & Co').length).toBeGreaterThan(0);
     // No invented numbers or testimonials: the impact section explains the method instead.
     expect(screen.getAllByText(/how impact is counted/i).length).toBeGreaterThan(0);
     expect(screen.queryByText(/demo statistics/i)).not.toBeInTheDocument();

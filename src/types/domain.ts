@@ -1,6 +1,5 @@
 /**
- * Domain model shared by the UI, the matching engine and every backend adapter
- * (local demo backend, Supabase, or a future Spring Boot / FastAPI service).
+ * Domain model shared by the UI, the matching engine and every backend adapter.
  * Adapters map their storage shape to these types — the UI never sees raw rows.
  */
 

@@ -26,7 +26,7 @@ const CHECKLISTS = [
 
 const VERIFICATION_STATES = [
   { icon: Clock, label: 'Pending', tone: 'warning' as const, text: 'You’ve signed up but not yet confirmed your campus identity. You can set up your profile, but you can’t find or offer rides.' },
-  { icon: CheckCircle2, label: 'Verified', tone: 'success' as const, text: 'A campus email was confirmed, or an administrator approved your ID. The verified badge shows on your profile and rides.' },
+  { icon: CheckCircle2, label: 'Verified', tone: 'success' as const, text: 'An administrator approved your ID. The verified badge shows on your profile and rides.' },
   { icon: XCircle, label: 'Rejected', tone: 'danger' as const, text: 'The details could not be matched to a current member. You’ll see the reason and can resubmit.' },
 ];
 

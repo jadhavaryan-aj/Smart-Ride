@@ -9,16 +9,7 @@ import type {
 } from '@/types/domain';
 import { ACTIVE_RIDE_STATUSES } from '@/types/domain';
 
-/**
- * Single source of truth for authorisation rules.
- *
- * - The UI uses `can()` to show/hide actions.
- * - The demo backend calls `assertCan()` inside every service method, standing in for
- *   server-side enforcement.
- * - The Supabase adapter relies on the *same rules* expressed as Row Level Security
- *   policies and SECURITY DEFINER functions (supabase/migrations) — the database, not the
- *   browser, is the authority. tests/db/rls.test.ts exercises those policies.
- */
+/** Both the UI and the server use these authorization rules. */
 
 export interface Actor {
   id: ID;

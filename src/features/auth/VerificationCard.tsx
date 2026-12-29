@@ -10,7 +10,6 @@ import { Card } from '@/components/ui/primitives';
 import { Skeleton } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/toast';
 import { campusConfig } from '@/config/campus';
-import { env } from '@/config/env';
 import { ApplicationStatusCard } from '@/features/verification/ApplicationStatusCard';
 import { ApplicationWizard } from '@/features/verification/ApplicationWizard';
 import { ReuploadPanel } from '@/features/verification/ReuploadPanel';
@@ -150,7 +149,7 @@ export function VerificationCard() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const { data, isPending, isError, refetch } = useQuery({ queryKey: qk.verification, queryFn: () => api.verification.getMine() });
-  const demoAvailable = Boolean(api.demo) || env.enableDemoVerification;
+  const demoAvailable = Boolean(api.demo);
 
   const demoVerify = useMutation({
     mutationFn: () => api.verification.demoVerify(),
@@ -191,7 +190,7 @@ export function VerificationCard() {
 
   return (
     <Card className="p-6">
-      {data.isCampusEmail && data.status !== 'rejected' ? <CampusEmailStep /> : <ManualReviewStep verification={data} />}
+      {api.demo && data.isCampusEmail && data.status !== 'rejected' ? <CampusEmailStep /> : <ManualReviewStep verification={data} />}
       {demoAvailable && (
         <div className="mt-6 flex flex-col gap-3 rounded-xl border border-dashed border-saffron-300 bg-saffron-50/70 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">

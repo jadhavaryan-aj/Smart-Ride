@@ -19,7 +19,12 @@ export const DEFAULT_PREFERENCES: ProfileRecord['preferences'] = {
   showDepartment: true,
 };
 
-export function createAuthService(ctx: LocalContext): AuthService {
+export function createAuthService(
+  ctx: LocalContext,
+  hash = hashPassword,
+  matches = async (password: string, salt: string, digest: string) => (await hash(password, salt)) === digest,
+  manualReview = false,
+): AuthService {
   return {
     async getSession() {
       await ctx.gate();
@@ -36,7 +41,7 @@ export function createAuthService(ctx: LocalContext): AuthService {
       if (!parsed.success) throw errors.validation('Please check the highlighted fields.', zodFieldErrors(parsed.error));
       const values = parsed.data;
       const salt = randomHex();
-      const passwordHash = await hashPassword(values.password, salt);
+      const passwordHash = await hash(values.password, salt);
       const userId = uid();
       const campusEmail = isCampusEmail(values.email);
 
@@ -69,7 +74,7 @@ export function createAuthService(ctx: LocalContext): AuthService {
         const verification: VerificationRecord = {
           id: uid(),
           userId,
-          method: campusEmail ? 'campus_email' : 'manual_review',
+          method: campusEmail && !manualReview ? 'campus_email' : 'manual_review',
           status: 'pending',
           emailDomain: emailDomain(values.email),
           isCampusEmail: campusEmail,
@@ -89,8 +94,8 @@ export function createAuthService(ctx: LocalContext): AuthService {
           ocrUsed: false,
           rejectionCode: null,
           tags: [],
-          code: campusEmail ? randomCode() : null,
-          codeExpiresAt: campusEmail ? new Date(now.getTime() + 15 * 60_000).toISOString() : null,
+          code: campusEmail && !manualReview ? randomCode() : null,
+          codeExpiresAt: campusEmail && !manualReview ? new Date(now.getTime() + 15 * 60_000).toISOString() : null,
         };
         d.verifications.push(verification);
       });
@@ -105,7 +110,7 @@ export function createAuthService(ctx: LocalContext): AuthService {
       ctx.limiter.assert(`login:${normalized}`, rateLimits.login);
       const user = ctx.db.read((d) => d.users.find((candidate) => candidate.email === normalized));
       let ok = false;
-      if (user?.passwordHash && user.salt) ok = (await hashPassword(password, user.salt)) === user.passwordHash;
+      if (user?.passwordHash && user.salt) ok = await matches(password, user.salt, user.passwordHash);
       // One message for unknown email and wrong password — don't reveal which accounts exist.
       if (!user || !ok) throw new ApiError('unauthenticated', 'Incorrect email or password.');
       ctx.session.set(user.id);

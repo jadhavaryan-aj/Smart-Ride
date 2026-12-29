@@ -332,7 +332,7 @@ export function publishLocation(
   rideId: string,
   update: import('@/types/api').LiveUpdate,
 ): void {
-  const location = { rideId, ...update, updatedAt: now.toISOString() };
+  const location = { ...update, rideId, updatedAt: now.toISOString() };
   const index = d.live.findIndex((l) => l.rideId === rideId);
   if (index >= 0) d.live[index] = location;
   else d.live.push(location);

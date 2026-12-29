@@ -50,14 +50,14 @@ export function PoweredBy({ className, tone = 'muted' }: { className?: string; t
         className,
       )}
     >
-      Powered by
+      Powered By{' '}
       <span
         className={cn(
           'inline-flex h-5 items-center rounded-md px-1.5 font-display text-[11px] font-extrabold tracking-wider',
           tone === 'muted' ? 'bg-ink-900 text-white' : 'bg-white/15 text-white ring-1 ring-white/25',
         )}
       >
-        AJ
+        AJ &amp; Co
       </span>
     </span>
   );

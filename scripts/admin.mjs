@@ -1,0 +1,14 @@
+import { openStore } from '../server/store.mjs';
+process.umask(0o077);
+const email = process.argv[2]?.trim();
+if (!email) throw Error('Usage: npm run admin -- account@example.com');
+const { sql } = openStore();
+sql.exec('BEGIN IMMEDIATE');
+const user = sql.prepare('SELECT id FROM profiles WHERE email=?').get(email);
+if (!user) throw Error('Register this account first.');
+sql.prepare("UPDATE profiles SET role='admin',verification_status='verified' WHERE id=?").run(user.id);
+sql.prepare("UPDATE campus_verifications SET status='verified',review_requested=0 WHERE user_id=?").run(user.id);
+sql.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
+sql.exec('COMMIT');
+sql.close();
+console.log('Administrator enabled. Sign in again.');

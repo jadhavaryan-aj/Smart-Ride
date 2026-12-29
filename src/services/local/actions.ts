@@ -16,11 +16,7 @@ import type {
 import type { DbShape, RideRecord } from './db';
 import type { Emit } from './context';
 
-/**
- * Shared state-changing helpers. Both user-initiated service calls and the demo bots go
- * through these so side effects (notifications, seat accounting, events) stay consistent —
- * the same invariants the SQL functions enforce in the Supabase backend.
- */
+/** State changes shared by services and test fixtures. */
 
 export function pushNotification(
   d: DbShape,

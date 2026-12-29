@@ -11,13 +11,7 @@ export interface RateLimitResult {
   retryAfterMs: number;
 }
 
-/**
- * Sliding-window rate limiter behind a tiny interface. The in-memory implementation is
- * used by the demo backend and as a client-side guard. In production the authoritative
- * limit belongs server-side (see the trigger-based limits in supabase/migrations) —
- * swap `createRateLimiter` for an Edge Function / Redis implementation without
- * touching call sites.
- */
+/** The server shares one limiter across requests. */
 export interface RateLimiter {
   check(key: string, rule: RateLimitRule, now?: number): RateLimitResult;
   /** Throws an ApiError('rate_limited') when the rule is exceeded. */

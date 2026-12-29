@@ -1,11 +1,7 @@
 import type { ID, LiveLocation } from '@/types/domain';
 import type { RealtimeEvent, RealtimeService, RealtimeTopic, Unsubscribe } from '@/types/api';
 
-/**
- * In-browser stand-in for Supabase Realtime. Events fire in the current tab and are
- * relayed to other tabs of the same browser via BroadcastChannel, so two tabs signed in
- * as driver and passenger genuinely see each other's chat, requests and live location.
- */
+/** Browser tab presence and test event delivery. */
 
 type Handler = (event: RealtimeEvent) => void;
 

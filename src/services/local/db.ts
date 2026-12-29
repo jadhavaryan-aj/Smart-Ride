@@ -18,11 +18,7 @@ import type {
 } from '@/types/domain';
 import type { RideCore } from '@/lib/rides';
 
-/**
- * The demo backend persists a single JSON document in browser storage. It mirrors the
- * relational schema in supabase/migrations (one array per table) so moving to a real
- * database is a mapping exercise, not a redesign.
- */
+/** Shared data model for SQLite and the in-memory test backend. */
 
 /** Bump when the stored shape changes — older documents are discarded and re-seeded. */
 export const DB_VERSION = 8; // 8: ID-review applications (7: campus name restored, 6: renamed, 5: prices removed) — older stored demo data is re-seeded
@@ -30,7 +26,7 @@ export const DB_VERSION = 8; // 8: ID-review applications (7: campus name restor
 export interface UserRecord {
   id: ID;
   email: string;
-  /** SHA-256(salt + password). Demo only — never ship client-side credential storage. */
+  /** Server-side scrypt digest or test fixture hash. */
   passwordHash: string | null;
   salt: string | null;
   createdAt: string;

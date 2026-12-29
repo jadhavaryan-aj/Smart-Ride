@@ -11,11 +11,7 @@ import { ACTIVE_RIDE_STATUSES } from '@/types/domain';
 import { calculateRideImpact } from './impact';
 import { addDays, formatShortDate, startOfLocalDay, toLocalDateString } from './time';
 
-/**
- * Pure analytics over neutral row shapes, shared by the demo backend and the Supabase
- * adapter (which feeds it rows fetched under the admin's RLS policies). Swapping this for
- * SQL views / materialised views is a drop-in change once data volume demands it.
- */
+/** Shared analytics for administrator reports. */
 
 export interface AnalyticsRide {
   status: RideStatus;

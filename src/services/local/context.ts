@@ -62,8 +62,8 @@ export class SessionStore {
 }
 
 export interface LocalContext {
-  db: LocalDatabase;
-  realtime: LocalRealtime;
+  db: Pick<LocalDatabase, 'read' | 'write' | 'reset'>;
+  realtime: Pick<LocalRealtime, 'emit'>;
   limiter: RateLimiter;
   session: SessionStore;
   flags: DemoFlags;
@@ -82,8 +82,8 @@ export interface LocalContext {
 }
 
 export interface ContextOptions {
-  db: LocalDatabase;
-  realtime: LocalRealtime;
+  db: Pick<LocalDatabase, 'read' | 'write' | 'reset'>;
+  realtime: Pick<LocalRealtime, 'emit'>;
   session: SessionStore;
   flagStorage: StorageLike;
   flagKey: string;

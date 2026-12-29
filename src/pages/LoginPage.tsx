@@ -52,6 +52,10 @@ export default function LoginPage() {
   if (status === 'authenticated') return <Navigate to={from} replace />;
 
   const resetPassword = async () => {
+    if (api.mode === 'server') {
+      toast.error('Local account recovery', 'Ask the owner of this Mac to reset your password using the local account tool.');
+      return;
+    }
     const email = getValues('email').trim();
     if (!email) {
       toast.error(t('auth.login.resetNeedsEmail'), t('auth.login.resetNeedsEmailBody'));

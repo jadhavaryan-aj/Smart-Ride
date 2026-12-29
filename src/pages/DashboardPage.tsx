@@ -112,6 +112,9 @@ export default function DashboardPage() {
           <RecentNotifications />
         </aside>
       </div>
+      <footer className="mt-6 text-center text-xs font-medium text-muted-foreground">
+        Powered By <span className="font-display font-bold text-primary">AJ &amp; Co</span>
+      </footer>
     </PageContainer>
   );
 }

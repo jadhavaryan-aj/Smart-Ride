@@ -67,6 +67,19 @@ export function createLocalApi(options: LocalApiOptions = {}): LocalSmartRideApi
 
   return {
     mode: 'demo',
+    ...services(ctx),
+    realtime,
+    demo: createDemoControls(ctx),
+    tick: () => runBotsOnce(ctx),
+    dispose() {
+      stopScheduler();
+      realtime.close();
+    },
+  };
+}
+
+export function services(ctx: ReturnType<typeof createContext>) {
+  return {
     auth: createAuthService(ctx),
     profiles: createProfileService(ctx),
     verification: createVerificationService(ctx),
@@ -79,13 +92,5 @@ export function createLocalApi(options: LocalApiOptions = {}): LocalSmartRideApi
     safety: createSafetyService(ctx),
     live: createLiveService(ctx),
     admin: createAdminService(ctx),
-    realtime,
-    demo: createDemoControls(ctx),
-    tick: () => runBotsOnce(ctx),
-    dispose() {
-      stopScheduler();
-      realtime.close();
-    },
   };
 }
-

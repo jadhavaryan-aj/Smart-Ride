@@ -2,7 +2,6 @@ import type { ApplicationStage, CampusVerification, RejectionCode } from '@/type
 
 /**
  * Rules for ID-review applications, shared by the interface, the offline backend and the tests.
- * The database restates the same reasons (supabase/migrations/*_applications.sql), and a test keeps them aligned.
  */
 
 export const APPLICATION_REF_PATTERN = /^SR-[A-Z0-9]{8}$/;
