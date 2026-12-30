@@ -5,9 +5,9 @@
   "type": "module",
   "description": "SmartRide — verified campus ride-pooling for VNRVJIET. Powered By AJ & Co.",
   "scripts": {
-    "dev": "tsx --tsconfig tsconfig.app.json server/start.mjs",
+    "dev": "UV_THREADPOOL_SIZE=8 tsx --tsconfig tsconfig.app.json server/start.mjs",
     "build": "tsc -b && vite build",
-    "preview": "tsx --tsconfig tsconfig.app.json server/start.mjs --preview",
+    "preview": "UV_THREADPOOL_SIZE=8 tsx --tsconfig tsconfig.app.json server/start.mjs --preview",
     "typecheck": "tsc -b --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
@@ -16,7 +16,7 @@
     "db:init": "node scripts/init-database.mjs",
     "admin": "node scripts/admin.mjs",
     "reset-password": "node scripts/reset-password.mjs",
-    "start": "tsx --tsconfig tsconfig.app.json server/production.mjs",
+    "start": "UV_THREADPOOL_SIZE=8 tsx --tsconfig tsconfig.app.json server/production.mjs",
     "documents:retention": "node scripts/retention.mjs"
   },
   "overrides": {

@@ -194,3 +194,32 @@ test('HTTPS origin, session cookie, throttling and role boundaries', async (t) =
   for (let i=0;i<6;i++) assert.equal(await rpc('auth.signIn', [i+'@example.org','test']), 'unauthenticated');
   assert.equal(await rpc('auth.signIn', ['another@example.org','test']), 'rate_limited');
 });
+
+test('login queue bounds concurrent work and releases successful reservations', async () => {
+  const { loginQueue } = await import('./login-queue.mjs');
+  const enqueue = loginQueue(4, 200);
+  let peak = 0, running = 0;
+  const jobs = Array.from({ length: 200 }, (_, id) => enqueue('campus', true, () => false, async () => {
+    peak = Math.max(peak, ++running);
+    await new Promise(resolve => setImmediate(resolve));
+    running--;
+    return id;
+  }));
+  assert.throws(() => enqueue('campus', true, () => false, async () => {}), { code: 'rate_limited' });
+  assert.equal(new Set(await Promise.all(jobs)).size, 200);
+  assert.equal(peak, 4);
+});
+
+test('concurrent failures cannot overspend client or global budgets', async () => {
+  const { loginQueue } = await import('./login-queue.mjs');
+  const enqueue = loginQueue();
+  const fail = client => enqueue(client, true, () => false, async () => {
+    await new Promise(resolve => setImmediate(resolve));
+    throw Error('failed');
+  });
+  const results = await Promise.allSettled(Array.from({ length: 40 }, (_, i) => fail(i < 20 ? 'a' : 'b')));
+  const failures = items => items.filter(r => r.reason.message === 'failed').length;
+  assert.equal(failures(results.slice(0,20)), 15);
+  assert.equal(failures(results), 25);
+  assert.equal(results.filter(r => r.reason.code === 'rate_limited').length, 15);
+});

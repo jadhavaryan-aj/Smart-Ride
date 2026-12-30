@@ -1,3 +1,4 @@
+import { loginQueue } from './login-queue.mjs';
 import { placeSchema } from '../src/lib/validation.ts';
 import { z } from 'zod';
 import { cleanImage, securityEvent } from './security.mjs';
@@ -49,7 +50,11 @@ export function createBackend(path, secret, httpsOrigin) {
   const db = openStore(path, secret),
     { sql } = db;
   const limiter = createRateLimiter();
-  let pending = 0;
+  const enqueue = loginQueue();
+  const credentials = sql.prepare(`SELECT c.id, c.password_hash, c.salt FROM credentials c
+    JOIN profiles p ON p.id=c.id WHERE p.email=?`);
+  const dummySalt = randomBytes(16).toString('hex');
+  const dummyHash = randomBytes(64).toString('hex');
   const links = new Map();
   function sessionKey(req) {
     const token = req.headers.cookie?.match(/(?:^|;\s*)sr_session=([a-f0-9]{64})(?:;|$)/)?.[1];
@@ -103,19 +108,6 @@ export function createBackend(path, secret, httpsOrigin) {
     const [group, method, ...extra] = call.split('.');
     if (extra.length || disabled.has(call) || !Object.hasOwn(api, group) || !Object.hasOwn(api[group], method))
       throw errors.forbidden();
-    if (call === 'auth.signIn' || call === 'auth.signUp') {
-      limiter.assert('auth-total', { max: 25, windowMs: 60000 });
-      if (
-        call === 'auth.signIn' &&
-        (typeof args[0] !== 'string' || args[0].length > 254 || typeof args[1] !== 'string' || args[1].length > 72)
-      )
-        throw errors.validation('Invalid credentials.');
-      const email = call === 'auth.signIn' ? args[0] : args[0]?.email;
-      limiter.assert('client:' + req.socket?.remoteAddress, { max: 15, windowMs: 60000 });
-      if (typeof email === 'string')
-        limiter.assert('account:' + digest(email.trim().toLowerCase()), { max: 6, windowMs: 60000 });
-      if (pending >= 2) throw errors.rateLimited(1000);
-    }
     if (call === 'profiles.uploadAvatar') return (await cleanImage(args[0], 220000)).data;
     if (call === 'profiles.updateMe' && args[0]?.avatarUrl?.startsWith?.('data:'))
       args[0].avatarUrl = (await cleanImage(args[0].avatarUrl, 220000)).data;
@@ -138,12 +130,29 @@ export function createBackend(path, secret, httpsOrigin) {
         });
     }
     const login = call === 'auth.signUp' || call === 'auth.signIn';
-    if (login) pending++;
-    let result;
-    try {
+    let result, verified;
+    if (login) {
+      const signIn = call === 'auth.signIn';
+      const email = signIn ? args[0] : args[0]?.email;
+      if (typeof email !== 'string' || email.length > 254 ||
+          (signIn && (args.length !== 2 || typeof args[1] !== 'string' || args[1].length > 72)))
+        throw errors.validation('Invalid credentials.');
+      const normalized = email.trim().toLowerCase();
+      result = await enqueue(req.socket?.remoteAddress, signIn, () => res.destroyed, async () => {
+        limiter.assert('account:' + digest(normalized), { max: 6, windowMs: 60000 });
+        if (!signIn) return api.auth.signUp(args[0]);
+        const user = credentials.get(normalized);
+        const ok = await matches(args[1], user?.salt ?? dummySalt, user?.password_hash ?? dummyHash);
+        if (!ok || !user) throw new ApiError('unauthenticated', 'Incorrect email or password.');
+        if (res.destroyed) throw errors.rateLimited(1000);
+        verified = { email: normalized, user };
+        session.set(user.id);
+        return { userId: user.id };
+      });
+    } else if (call === 'auth.getSession') {
+      return row ? { userId: row.user_id } : null;
+    } else {
       result = await api[group][method](...args);
-    } finally {
-      if (login) pending--;
     }
     if (call === 'admin.getApplicationDocument' && result) {
       for (const [url, link] of links) if (link.expires <= Date.now()) links.delete(url);
@@ -153,11 +162,24 @@ export function createBackend(path, secret, httpsOrigin) {
     }
     if (login || call === 'auth.signOut') {
       const id = session.get();
-      if (id && !sql.prepare("SELECT 1 FROM profiles WHERE id=? AND account_status='active'").get(id))
-        throw errors.forbidden('Account suspended.');
       const next = id ? randomBytes(32).toString('hex') : '';
-      sql.prepare('DELETE FROM sessions WHERE digest=? OR expires<=?').run(key, Date.now());
-      if (id) sql.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(next), id, Date.now() + ttl * 1000);
+      // Recheck the credentials and account under the same lock as session rotation.
+      sql.exec('BEGIN IMMEDIATE');
+      try {
+        if (verified) {
+          const current = credentials.get(verified.email);
+          if (current?.id !== id || current.password_hash !== verified.user.password_hash ||
+              current.salt !== verified.user.salt) throw errors.unauthenticated();
+        }
+        if (id && !sql.prepare("SELECT 1 FROM profiles WHERE id=? AND account_status='active'").get(id))
+          throw errors.forbidden('Account suspended.');
+        sql.prepare('DELETE FROM sessions WHERE digest=? OR expires<=?').run(key, Date.now());
+        if (id) sql.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(next), id, Date.now() + ttl * 1000);
+        sql.exec('COMMIT');
+      } catch (error) {
+        sql.exec('ROLLBACK');
+        throw error;
+      }
       res.setHeader(
         'Set-Cookie',
         'sr_session=' + next + '; Path=/api; HttpOnly; SameSite=Strict; Max-Age=' + (id ? ttl : 0) + (httpsOrigin ? '; Secure' : ''),
@@ -199,6 +221,8 @@ export function createBackend(path, secret, httpsOrigin) {
       const parsed = envelope.safeParse(body);
       if (!parsed.success) throw errors.validation('Invalid request.');
       const { call, args } = parsed.data;
+      if ((call === 'auth.signIn' || call === 'auth.signUp') && total > 8192)
+        throw errors.validation('Authentication request too large.');
       const value = await dispatch(req, res, call, args);
       res.end(JSON.stringify({ value }));
     } catch (e) {

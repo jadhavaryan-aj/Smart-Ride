@@ -97,3 +97,7 @@ Collect stderr in your service manager. JSON events omit request payloads and id
 For reviewed ID photos, choose an approved retention period. For example, npm run documents:retention -- 90 previews the number eligible after 90 days. Only add --apply after checking the preview and backups. Pending cases, newer uploads and uncertain dates are excluded. Existing snapshots retain historical data until they expire. Browser application drafts are separate from server photos.
 
 The Mac LaunchAgent com.smartride.restore-check runs the installed copy of scripts/check-restore.mjs at login and Sundays at 12:05 local time. Reinstall it when moving Macs. Check ~/Library/Application Support/SmartRideBackups/restore-check.json for verification time and snapshot. The independent restore uses a disposable key and never opens the live database.
+
+### Login bursts
+
+The npm server scripts use eight libuv threads. Up to eight scrypt operations run at once (roughly 1 GiB combined working memory at peak). The FIFO queue accepts 240 active and waiting requests combined and expires waiting requests after 45 seconds. Allow for that wait in client timeouts. Per minute, each normalized account can attempt authentication six times. The 15 per direct IP and 25 global budgets cover outstanding checks, failed credentials and sign-ups. Validated sign-ins release their reservation. Limits are local to one process. Keep a single instance and provision enough RAM for the app and operating system in addition to hashing.
