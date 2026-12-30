@@ -157,7 +157,7 @@ export function createBackend(path, secret, httpsOrigin) {
         verified = { email: normalized, user };
         session.set(user.id);
         return { userId: user.id };
-      });
+      }, res.once ? res : undefined);
     } else if (call === 'auth.getSession') {
       return row ? { userId: row.user_id } : null;
     } else {

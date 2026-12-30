@@ -1,7 +1,7 @@
 import { errors } from '../src/lib/errors.ts';
 
 // Bound both queued passwords and concurrent scrypt memory (128 MiB per job).
-export function loginQueue(workers = 8, capacity = 240) {
+export function loginQueue(workers = 8, capacity = 512) {
   let active = 0;
   const waiting = [];
   let charges = [];
@@ -9,7 +9,7 @@ export function loginQueue(workers = 8, capacity = 240) {
   function drain() {
     while (active < workers && waiting.length) {
       const job = waiting.shift();
-      clearTimeout(job.timer);
+      job.cleanup();
       if (job.cancelled()) {
         job.reject(errors.rateLimited(1000));
         continue;
@@ -36,14 +36,29 @@ export function loginQueue(workers = 8, capacity = 240) {
     return result;
   }
 
-  return (client, signIn, cancelled, task) => {
+  return (client, signIn, cancelled, task, response) => {
     if (waiting.length + active >= capacity) throw errors.rateLimited(1000);
     return new Promise((resolve, reject) => {
       const job = { client, signIn, cancelled, task, resolve, reject };
-      job.timer = setTimeout(() => {
-        waiting.splice(waiting.indexOf(job), 1);
+      // A disconnected client must not hold a queue slot or retain its password.
+      const remove = () => {
+        const index = waiting.indexOf(job);
+        if (index < 0) return;
+        waiting.splice(index, 1);
+        job.cleanup();
         reject(errors.rateLimited(1000));
-      }, 45000);
+      };
+      const timer = setTimeout(remove, 45000);
+      job.cleanup = () => {
+        clearTimeout(timer);
+        response?.off('close', remove);
+      };
+      if (cancelled()) {
+        clearTimeout(timer);
+        reject(errors.rateLimited(1000));
+        return;
+      }
+      response?.once('close', remove);
       waiting.push(job);
       drain();
     });

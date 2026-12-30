@@ -248,3 +248,34 @@ test('concurrent failures cannot overspend client or global budgets', async () =
   assert.equal(failures(results), 25);
   assert.equal(results.filter(r => r.reason.code === 'rate_limited').length, 15);
 });
+
+test('default queue accepts a 500-user burst without increasing scrypt concurrency', async () => {
+  const { loginQueue } = await import('./login-queue.mjs');
+  const enqueue = loginQueue();
+  let active = 0, peak = 0;
+  const jobs = Array.from({ length: 500 }, (_, id) => enqueue('campus', true, () => false, async () => {
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setImmediate(resolve));
+    active--;
+    return id;
+  }));
+  assert.equal(new Set(await Promise.all(jobs)).size, 500);
+  assert.equal(peak, 8);
+});
+
+test('a disconnected waiter frees capacity before an active login finishes', async () => {
+  const { EventEmitter } = await import('node:events');
+  const { loginQueue } = await import('./login-queue.mjs');
+  const enqueue = loginQueue(1, 2);
+  const response = new EventEmitter();
+  const gate = Promise.withResolvers();
+  const first = enqueue('campus', true, () => false, () => gate.promise);
+  const queued = enqueue('campus', true, () => false, () => assert.fail('cancelled login ran'), response);
+  response.emit('close');
+  await assert.rejects(queued, { code: 'rate_limited' });
+  const next = enqueue('campus', true, () => false, async () => 'ok', response);
+  gate.resolve();
+  await first;
+  assert.equal(await next, 'ok');
+  assert.equal(response.listenerCount('close'), 0);
+});
