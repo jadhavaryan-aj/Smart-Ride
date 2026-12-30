@@ -1,10 +1,11 @@
 import { errors } from '../src/lib/errors.ts';
 
 // Bound both queued passwords and concurrent scrypt memory (128 MiB per job).
-export function loginQueue(workers = 8, capacity = 512) {
+export function loginQueue(workers = 8, capacity = 1024) {
   let active = 0;
   const waiting = [];
   let charges = [];
+  const outstanding = new Map();
 
   function drain() {
     while (active < workers && waiting.length) {
@@ -36,8 +37,13 @@ export function loginQueue(workers = 8, capacity = 512) {
     return result;
   }
 
-  return (client, signIn, cancelled, task, response) => {
+  return (client, signIn, cancelled, task, response, account) => {
     if (waiting.length + active >= capacity) throw errors.rateLimited(1000);
+    // Limit duplicate work before it can crowd distinct accounts out of the queue.
+    // The rolling attempt limit still runs separately when work starts.
+    const count = outstanding.get(account) ?? 0;
+    if (account && count >= 6) throw errors.rateLimited(1000);
+    if (account) outstanding.set(account, count + 1);
     return new Promise((resolve, reject) => {
       const job = { client, signIn, cancelled, task, resolve, reject };
       // A disconnected client must not hold a queue slot or retain its password.
@@ -48,7 +54,7 @@ export function loginQueue(workers = 8, capacity = 512) {
         job.cleanup();
         reject(errors.rateLimited(1000));
       };
-      const timer = setTimeout(remove, 45000);
+      const timer = setTimeout(remove, 90000);
       job.cleanup = () => {
         clearTimeout(timer);
         response?.off('close', remove);
@@ -61,6 +67,11 @@ export function loginQueue(workers = 8, capacity = 512) {
       response?.once('close', remove);
       waiting.push(job);
       drain();
+    }).finally(() => {
+      if (!account) return;
+      const remaining = outstanding.get(account) - 1;
+      if (remaining) outstanding.set(account, remaining);
+      else outstanding.delete(account);
     });
   };
 }

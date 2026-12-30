@@ -51,6 +51,10 @@ export function createBackend(path, secret, httpsOrigin) {
     { sql } = db;
   const limiter = createRateLimiter();
   const enqueue = loginQueue();
+  const revokeSession = sql.prepare('DELETE FROM sessions WHERE digest=?');
+  const purgeExpired = sql.prepare('DELETE FROM sessions WHERE expires<=?');
+  const insertSession = sql.prepare('INSERT INTO sessions VALUES(?,?,?)');
+  let nextPurge = 0;
   const credentials = sql.prepare(`SELECT c.id, c.password_hash, c.salt FROM credentials c
     JOIN profiles p ON p.id=c.id WHERE p.email=?`);
   const dummySalt = randomBytes(16).toString('hex');
@@ -147,8 +151,9 @@ export function createBackend(path, secret, httpsOrigin) {
           (signIn && (args.length !== 2 || typeof args[1] !== 'string' || args[1].length > 72)))
         throw errors.validation('Invalid credentials.');
       const normalized = email.trim().toLowerCase();
+      const account = digest(normalized);
       result = await enqueue(req.socket?.remoteAddress, signIn, () => res.destroyed, async () => {
-        limiter.assert('account:' + digest(normalized), { max: 6, windowMs: 60000 });
+        limiter.assert('account:' + account, { max: 6, windowMs: 60000 });
         if (!signIn) return api.auth.signUp(args[0]);
         const user = credentials.get(normalized);
         const ok = await matches(args[1], user?.salt ?? dummySalt, user?.password_hash ?? dummyHash);
@@ -157,7 +162,7 @@ export function createBackend(path, secret, httpsOrigin) {
         verified = { email: normalized, user };
         session.set(user.id);
         return { userId: user.id };
-      }, res.once ? res : undefined);
+      }, res.once ? res : undefined, account);
     } else if (call === 'auth.getSession') {
       return row ? { userId: row.user_id } : null;
     } else {
@@ -182,9 +187,14 @@ export function createBackend(path, secret, httpsOrigin) {
         }
         if (id && !sql.prepare("SELECT 1 FROM profiles WHERE id=? AND account_status='active'").get(id))
           throw errors.forbidden('Account suspended.');
-        sql.prepare('DELETE FROM sessions WHERE digest=? OR expires<=?').run(key, Date.now());
-        if (id) sql.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(next), id, Date.now() + ttl * 1000);
+        const now = Date.now();
+        revokeSession.run(key);
+        // Every session lookup checks expiry. Sweep stale rows once per minute
+        // instead of scanning the entire sessions table on every sign-in.
+        if (now >= nextPurge) purgeExpired.run(now);
+        if (id) insertSession.run(digest(next), id, now + ttl * 1000);
         sql.exec('COMMIT');
+        if (now >= nextPurge) nextPurge = now + 60000;
       } catch (error) {
         sql.exec('ROLLBACK');
         throw error;

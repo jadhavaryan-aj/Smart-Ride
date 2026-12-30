@@ -279,3 +279,26 @@ test('a disconnected waiter frees capacity before an active login finishes', asy
   assert.equal(await next, 'ok');
   assert.equal(response.listenerCount('close'), 0);
 });
+
+test('1,000 distinct accounts can queue while duplicate attempts and overflow are bounded', async () => {
+  const { loginQueue } = await import('./login-queue.mjs');
+  const enqueue = loginQueue();
+  const gate = Promise.withResolvers();
+  let active = 0, peak = 0;
+  const submit = account => enqueue('campus', true, () => false, async () => {
+    peak = Math.max(peak, ++active);
+    await gate.promise;
+    active--;
+    return account;
+  }, undefined, account);
+  const jobs = Array.from({ length: 1000 }, (_, i) => submit('member-' + i));
+  for (let i = 0; i < 5; i++) jobs.push(submit('member-0'));
+  assert.throws(() => submit('member-0'), { code: 'rate_limited' });
+  for (let i = 0; i < 19; i++) jobs.push(submit('extra-' + i));
+  assert.throws(() => submit('overflow'), { code: 'rate_limited' });
+  gate.resolve();
+  const results = await Promise.all(jobs);
+  assert.equal(new Set(results.slice(0, 1000)).size, 1000);
+  assert.equal(peak, 8);
+  assert.equal(await submit('member-0'), 'member-0');
+});
