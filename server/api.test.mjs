@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
@@ -10,7 +11,8 @@ import { openStore } from './store.mjs';
 test('private accounts, persistent sessions, ride approval and logout', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'smart-ride-'));
   const file = join(dir, 'test.sqlite');
-  let backend = createBackend(file);
+  const secret = randomBytes(32).toString('hex');
+  let backend = createBackend(file, secret);
   t.after(() => {
     backend.close();
     rmSync(dir, { recursive: true, force: true });
@@ -63,16 +65,19 @@ test('private accounts, persistent sessions, ride approval and logout', async (t
   });
   await assert.rejects(driver('admin.getApplicationDocument', rider.session.userId), { code: 'forbidden' });
   backend.close();
-  const { sql } = openStore(file);
+  const { sql } = openStore(file, secret);
   assert.equal(sql.prepare('SELECT count(*) n FROM credentials WHERE length(password_hash)=128').get().n, 2);
   sql.exec("UPDATE profiles SET role='admin',verification_status='verified' WHERE email='driver@example.org'");
   sql.close();
-  backend = createBackend(file);
+  backend = createBackend(file, secret);
   assert.deepEqual(await driver('auth.getSession'), session);
   assert.equal((await driver('profiles.getMe')).fullName, input.fullName);
   const { url } = await driver('admin.getApplicationDocument', rider.session.userId);
   await assert.rejects(passenger(url), { code: 'forbidden' });
-  assert.equal(await driver(url), document.split(',')[1]);
+  const { default: sharp } = await import('sharp');
+  const decoded = await sharp(Buffer.from(await driver(url), 'base64')).raw().toBuffer();
+  assert.deepEqual(decoded, await sharp(Buffer.from(document.split(',')[1], 'base64')).raw().toBuffer());
+  await assert.rejects(passenger('profiles.uploadAvatar', 'data:image/png;base64,AAAA'), { code: 'validation' });
   await driver('admin.reviewApplication', rider.session.userId, { decision: 'approve' });
   const origin = { name: 'Miyapur', lat: 17.4948, lng: 78.3573 };
   const [ride] = await driver('rides.create', {
@@ -100,7 +105,8 @@ test('private accounts, persistent sessions, ride approval and logout', async (t
     detourMin: 0,
   });
   await assert.rejects(passenger('requests.respond', request.id, 'accept'), { code: 'forbidden' });
-  await driver('requests.respond', request.id, 'accept');
+  const results = await Promise.allSettled([1, 2].map(() => driver('requests.respond', request.id, 'accept')));
+  assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
   assert.equal((await passenger('rides.getDetail', ride.id)).ride.seatsAvailable, 1);
   await passenger('messages.send', ride.id, rider.session.userId, 'See you there');
   assert.equal((await driver('messages.listThreads'))[0].lastMessage.body, 'See you there');
@@ -108,4 +114,83 @@ test('private accounts, persistent sessions, ride approval and logout', async (t
   assert.equal(await driver('auth.getSession'), null);
   await assert.rejects(driver('auth.signIn', input.email, 'invalid'), { code: 'unauthenticated' });
   assert.deepEqual(await driver('auth.signIn', input.email, input.password), session);
+});
+
+test('SQLCipher rejects missing and incorrect keys and restores all tables with an independent key', async (t) => {
+  const { snapshot, restoreEncrypted } = await import('./snapshot.mjs');
+  const { DatabaseSync } = await import('node:sqlite');
+  const dir = mkdtempSync(join(tmpdir(), 'smart-ride-encryption-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const source = join(dir, 'test.sqlite'),
+    output = join(dir, 'restored.sqlite');
+  const key = randomBytes(32).toString('hex'),
+    other = randomBytes(32).toString('hex');
+  const { sql } = openStore(source, key);
+  sql.exec("INSERT INTO profiles(id,full_name,email) VALUES('sample','Test Account','test@example.invalid')");
+  sql.close();
+  const plain = new DatabaseSync(source, { readOnly: true });
+  try {
+    assert.throws(() => plain.prepare('SELECT * FROM profiles').all());
+  } finally {
+    plain.close();
+  }
+  assert.throws(() => openStore(source, other));
+  const bytes = snapshot(source, key);
+  assert.equal(restoreEncrypted(bytes, output, other), 22);
+  assert.throws(() => restoreEncrypted(bytes, output, other), { code: 'EEXIST' });
+  assert.throws(() => openStore(output, key));
+  const restored = openStore(output, other);
+  try {
+    assert.equal(restored.sql.prepare('SELECT full_name FROM profiles').get().full_name, 'Test Account');
+  } finally {
+    restored.sql.close();
+  }
+});
+
+test('retention previews changes, preserves pending applications and only clears reviewed images', async () => {
+  const { reviewedImages } = await import('./retention.mjs');
+  const { sql } = openStore(':memory:', randomBytes(32).toString('hex'));
+  try {
+    for (const status of ['pending', 'verified', 'rejected']) {
+      sql.prepare('INSERT INTO profiles(id,full_name,email) VALUES(?,?,?)').run(status, 'Test Account', status+'@example.invalid');
+      sql.prepare("INSERT INTO campus_verifications(user_id,method,status,document_path,document_uploaded_at,reviewed_at) VALUES(?,'manual_review',?,?,'2020-01-01','2020-01-02')").run(status,status,status);
+      sql.prepare("INSERT INTO documents VALUES(?, 'sample')").run(status);
+    }
+    assert.equal(reviewedImages(sql, 90), 2);
+    assert.equal(reviewedImages(sql, 90, true), 2);
+    assert.equal(reviewedImages(sql, 90), 0);
+    assert.equal(sql.prepare('SELECT user_id FROM documents').get().user_id, 'pending');
+  } finally { sql.close(); }
+});
+
+test('HTTPS origin, session cookie, throttling and role boundaries', async (t) => {
+  const origin = 'https://campus.example';
+  const backend = createBackend(':memory:', randomBytes(32).toString('hex'), origin);
+  t.after(backend.close);
+  let cookie = '';
+  async function rpc(call, args, client = 'local') {
+    const req = Readable.from([Buffer.from(JSON.stringify({ call, args }))]);
+    req.socket = { encrypted: true, remoteAddress: client };
+    req.method = 'POST';
+    req.headers = { host: 'campus.example', origin, cookie, 'content-type': 'application/json' };
+    let result;
+    await backend.handle(req, {
+      setHeader(k,v) {
+        if (k === 'Set-Cookie') {
+          assert.match(v, /; Secure/);
+          cookie = v.split(';')[0];
+        }
+      },
+      end(data) { result = JSON.parse(data); },
+    });
+    return result.error?.code || 'ok';
+  }
+  for (const role of ['student','staff','faculty']) {
+    assert.equal(await rpc('auth.signUp', [{ role, email: role+'@example.org', fullName:'Test Person', password:'TestOnly1234', phone:'9876543210' }]), 'ok');
+    assert.equal(await rpc('admin.getAnalytics', []), 'forbidden');
+  }
+  for (let i=0;i<6;i++) assert.equal(await rpc('auth.signIn', ['unknown@example.org','test']), 'unauthenticated');
+  assert.equal(await rpc('auth.signIn', ['UNKNOWN@example.org','test'],'other'), 'rate_limited');
+  for (let i=0;i<6;i++) assert.equal(await rpc('auth.signIn', [i+'@example.org','test']), 'unauthenticated');
+  assert.equal(await rpc('auth.signIn', ['another@example.org','test']), 'rate_limited');
 });

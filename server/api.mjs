@@ -1,3 +1,6 @@
+import { placeSchema } from '../src/lib/validation.ts';
+import { z } from 'zod';
+import { cleanImage, securityEvent } from './security.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { hash, matches } from './password.mjs';
 import { services } from '../src/services/local/index.ts';
@@ -8,6 +11,23 @@ import { ApiError, errors } from '../src/lib/errors.ts';
 import { createRateLimiter } from '../src/lib/rateLimit.ts';
 import { openStore } from './store.mjs';
 
+const envelope = z.strictObject({
+  call: z.string().max(100).regex(/^[a-zA-Z]+[.][a-zA-Z]+$/),
+  args: z.array(z.unknown()).max(10),
+});
+const id = z.string().min(1).max(128);
+const reason = z.string().max(1000).optional();
+const inputs = new Map([
+  ['requests.create', z.tuple([z.strictObject({
+    rideId: id, seats: z.number().int().min(1).max(4), pickup: placeSchema,
+    pickupKind: z.enum(['stop', 'recommended', 'custom']),
+    walkDistanceM: z.number().nonnegative(), detourMin: z.number().nonnegative(),
+    message: z.string().max(240).optional(), matchScore: z.number().min(0).max(100).optional(),
+  })])],
+  ['requests.respond', z.tuple([id, z.enum(['accept', 'reject'])])],
+  ['admin.setVerification', z.tuple([id, z.enum(['pending', 'verified', 'rejected']), reason])],
+  ['admin.setAccountStatus', z.tuple([id, z.enum(['active', 'suspended']), reason])],
+]);
 const digest = (token) => createHash('sha256').update(token).digest('hex');
 const publicCalls = new Set([
   'auth.getSession',
@@ -25,15 +45,8 @@ const disabled = new Set([
 ]);
 const ttl = 7 * 24 * 3600;
 
-function image(value) {
-  const match =
-    typeof value === 'string' && /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(value);
-  if (!match) throw errors.validation('Please select a JPEG, PNG or WebP image.');
-  return new Blob([Buffer.from(match[2], 'base64')], { type: match[1] });
-}
-
-export function createBackend(path) {
-  const db = openStore(path),
+export function createBackend(path, secret, httpsOrigin) {
+  const db = openStore(path, secret),
     { sql } = db;
   const limiter = createRateLimiter();
   let pending = 0;
@@ -64,7 +77,7 @@ export function createBackend(path) {
     const key = sessionKey(req);
     const row = sql
       .prepare(
-        'SELECT user_id FROM sessions JOIN profiles ON profiles.id=sessions.user_id WHERE digest=? AND expires>? AND account_status=?',
+        'SELECT user_id, role FROM sessions JOIN profiles ON profiles.id=sessions.user_id WHERE digest=? AND expires>? AND account_status=?',
       )
       .get(key, Date.now(), 'active');
     const storage = new MemoryStorage();
@@ -73,6 +86,7 @@ export function createBackend(path) {
     if (call === 'auth.requestPasswordReset')
       throw errors.validation('Contact the owner of this Mac to reset your password. Email delivery is disabled.');
     if (!row && !publicCalls.has(call)) throw errors.unauthenticated();
+    if (call.startsWith('admin.') && row?.role !== 'admin') throw errors.forbidden();
     const requestDb = { ...db };
     const ctx = createContext({
       db: requestDb,
@@ -96,18 +110,26 @@ export function createBackend(path) {
         (typeof args[0] !== 'string' || args[0].length > 254 || typeof args[1] !== 'string' || args[1].length > 72)
       )
         throw errors.validation('Invalid credentials.');
+      const email = call === 'auth.signIn' ? args[0] : args[0]?.email;
+      limiter.assert('client:' + req.socket?.remoteAddress, { max: 15, windowMs: 60000 });
+      if (typeof email === 'string')
+        limiter.assert('account:' + digest(email.trim().toLowerCase()), { max: 6, windowMs: 60000 });
       if (pending >= 2) throw errors.rateLimited(1000);
     }
-    if (call === 'profiles.uploadAvatar') {
-      const file = image(args[0]);
-      if (file.size > 220000) throw errors.validation('Choose an image under 200 KB.');
-      return args[0];
+    if (call === 'profiles.uploadAvatar') return (await cleanImage(args[0], 220000)).data;
+    if (call === 'profiles.updateMe' && args[0]?.avatarUrl?.startsWith?.('data:'))
+      args[0].avatarUrl = (await cleanImage(args[0].avatarUrl, 220000)).data;
+    const schema = inputs.get(call);
+    if (schema) {
+      const parsed = schema.safeParse(args);
+      if (!parsed.success) throw errors.validation('Invalid request parameters.');
+      args = parsed.data;
     }
     if (call === 'verification.submitApplication' || call === 'verification.reuploadDocument') {
       const submit = call === 'verification.submitApplication';
-      const data = submit ? args[0].document : args[0];
-      if (submit) args[0].document = image(data);
-      else args[0] = image(data);
+      const { file, data } = await cleanImage(submit ? args[0]?.document : args[0]);
+      if (submit) args[0].document = file;
+      else args[0] = file;
       requestDb.write = (fn) =>
         db.write((d) => {
           const out = fn(d);
@@ -138,7 +160,7 @@ export function createBackend(path) {
       if (id) sql.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(next), id, Date.now() + ttl * 1000);
       res.setHeader(
         'Set-Cookie',
-        'sr_session=' + next + '; Path=/api; HttpOnly; SameSite=Strict; Max-Age=' + (id ? ttl : 0),
+        'sr_session=' + next + '; Path=/api; HttpOnly; SameSite=Strict; Max-Age=' + (id ? ttl : 0) + (httpsOrigin ? '; Secure' : ''),
       );
     }
     if (call === 'admin.setAccountStatus' && args[1] === 'suspended')
@@ -150,10 +172,10 @@ export function createBackend(path) {
     res.setHeader('Cache-Control', 'no-store');
     try {
       const { origin, host } = req.headers;
-      if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) throw errors.forbidden();
+      if (httpsOrigin ? (!req.socket?.encrypted || 'https://' + host !== httpsOrigin) : !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) throw errors.forbidden();
       if (req.method === 'GET') return readDocument(req, res);
       if (
-        origin !== 'http://' + host ||
+        origin !== (httpsOrigin || 'http://' + host) ||
         req.method !== 'POST' ||
         req.headers['content-type'] !== 'application/json'
       )
@@ -165,19 +187,29 @@ export function createBackend(path) {
         if (total > 3000000) throw errors.validation('Upload too large.');
         chunks.push(chunk);
       }
-      const { call, args } = JSON.parse(Buffer.concat(chunks).toString());
-      if (typeof call !== 'string' || !Array.isArray(args) || args.length > 10)
-        throw errors.validation('Invalid request.');
+      let body;
+      try {
+        body = JSON.parse(Buffer.concat(chunks).toString(), (key, value) => {
+          if (['__proto__', 'prototype', 'constructor'].includes(key)) throw Error();
+          return value;
+        });
+      } catch {
+        throw errors.validation('Invalid JSON.');
+      }
+      const parsed = envelope.safeParse(body);
+      if (!parsed.success) throw errors.validation('Invalid request.');
+      const { call, args } = parsed.data;
       const value = await dispatch(req, res, call, args);
       res.end(JSON.stringify({ value }));
     } catch (e) {
       const known = e instanceof ApiError;
-      if (!known) console.error('API error', e.code || e.name, e.stack?.split('\n')[1]);
       const { code, message, fieldErrors, retryAfterMs } = known
         ? e
         : errors.validation('Request could not be processed.');
       res.statusCode =
         { unauthenticated: 401, forbidden: 403, conflict: 409, rate_limited: 429, not_found: 404 }[code] || 400;
+      securityEvent(known ? code : 'internal_error', res.statusCode);
+      if (retryAfterMs) res.setHeader('Retry-After', String(Math.ceil(retryAfterMs / 1000)));
       res.end(JSON.stringify({ error: { code, message, fieldErrors, retryAfterMs } }));
     }
   }

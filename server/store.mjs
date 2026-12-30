@@ -1,5 +1,5 @@
-import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { openCipher } from './cipher.mjs';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 
@@ -28,12 +28,17 @@ const flat = (key, p) => ({ [key + 'Name']: p.name, [key + 'Lat']: p.lat, [key +
 
 export function openStore(
   path = process.env.SMARTRIDE_DB || join(homedir(), 'Library/Application Support/SmartRide/smartride.sqlite'),
+  secret,
 ) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  const sql = new DatabaseSync(path);
+  const fresh = path === ':memory:' || !existsSync(path);
+  if (fresh && !secret)
+    throw Error(
+      'Missing Smart Ride database. Restore a backup or explicitly run npm run db:init for a new installation.',
+    );
+  const sql = openCipher(path, secret, fresh);
   sql.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;');
-  if (!sql.prepare("SELECT 1 FROM sqlite_master WHERE name='profiles'").get())
-    sql.exec(readFileSync(new URL('../database/schema.sql', import.meta.url), 'utf8'));
+  if (fresh) sql.exec(readFileSync(new URL('../database/schema.sql', import.meta.url), 'utf8'));
   sql.exec(`
     CREATE TABLE IF NOT EXISTS credentials (
       id TEXT PRIMARY KEY REFERENCES profiles ON DELETE CASCADE,

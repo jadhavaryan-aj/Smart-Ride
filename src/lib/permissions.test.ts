@@ -165,6 +165,7 @@ describe('admin and privacy', () => {
     for (const permission of ['admin.access', 'admin.users.manage', 'admin.reports.manage'] as const) {
       expect(can(actor({ role: 'admin' }), permission).allowed).toBe(true);
       expect(can(actor({ role: 'faculty' }), permission).allowed).toBe(false);
+      expect(can(actor({ role: 'staff' }), permission).allowed).toBe(false);
       expect(can(actor(), permission).allowed).toBe(false);
     }
     expect(isAdmin(actor({ role: 'admin' }))).toBe(true);

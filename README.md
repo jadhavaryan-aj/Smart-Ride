@@ -6,7 +6,7 @@ Smart Ride is a campus ride-sharing app for VNRVJIET. React talks to a local Nod
 
 Use Node.js 24 and npm. From the project folder run `npm ci` once, then `npm run dev`. Open the localhost URL it prints. The default is http://localhost:5173. The command starts both the API and the web app. Running Vite by itself starts only the web app.
 
-The database lives at `~/Library/Application Support/SmartRide/smartride.sqlite`. It is created automatically if missing. Set the server environment variable `SMARTRIDE_DB` to an absolute file path outside the web project to use a separate database. The browser has no database credentials. Previous browser demo records are not imported.
+The database lives at `~/Library/Application Support/SmartRide/smartride.sqlite`. SQLCipher protects the file using a separate login Keychain entry on macOS. Run `npm run db:init` only for a new installation. If the file disappears, restore a verified backup. Standard SQLite cannot open this database. Set the server environment variable `SMARTRIDE_DB` to an absolute file path outside the web project to use a separate database. The browser has no database credentials. Previous browser demo records are not imported.
 
 ## First administrator
 
@@ -22,7 +22,7 @@ To recover an account, the Mac owner can run `npm run reset-password -- your-ema
 - `database/schema.sql` initializes the ride tables. `server/store.mjs` adds credentials, sessions and documents and writes changed rows in SQLite transactions. The adapter loads the small local dataset into memory per operation. It is designed for one local instance.
 - Passwords use salted scrypt. The browser gets a seven-day HttpOnly session cookie. The database stores token digests. Sign-out revokes the current session. The administrator tool and password reset require local filesystem access.
 - Messages and locations refresh by polling. Online presence is limited to tabs in the same browser. Maps may contact an external provider. Set `VITE_MAP_PROVIDER=mock` in `.env.local` for built-in maps.
-- Keep this server on localhost. The database contains private contact details and ID images and is not encrypted by the app. Stop the server before copying the file for backups. Protect backups like the original.
+- Keep this server on localhost. The live database uses @signalapp/sqlcipher (AGPL-3.0-only). The local recovery kit uses an independent AES-256-GCM key for portable .srb archives. Keep the updated kit off-device and separate from the snapshots. Use the kit’s restore.mjs to re-encrypt restored data with the destination Mac’s Keychain key. Raw copies of the encrypted database require the original Keychain key. Keep the backup runtime in sync with server/cipher.mjs, keychain.mjs and snapshot.mjs when changing the schema or driver.
 - Run `npm test` for UI and domain tests, `npm run test:server` for a temporary SQLite integration test, and `npm run lint` for lint checks. Run `npm run build` then `npm run preview` to try the built UI with the API. A static upload of `dist` alone cannot run the backend.
 
 ## Features
@@ -87,3 +87,13 @@ Safety nets: if the key is wrong or restricted, or the script is blocked, the ma
 Place *search* stays on the built-in campus-area gazetteer (it never fails and needs no billing); swapping in Google Places autocomplete is on the roadmap.
 
 ---
+
+### Production and maintenance
+
+Build with npm run build, then run npm start with SMART_RIDE_ORIGIN (canonical HTTPS origin without trailing slash), SMART_RIDE_CERT (certificate chain file), SMART_RIDE_KEY (private key file outside this checkout). The port comes from the origin. SMART_RIDE_BIND defaults to 127.0.0.1. Use a valid certificate and direct TLS. Development and preview remain local HTTP only. Keep TLS files out of source control. Use one backend instance per database. Authentication limits are per process and use the direct peer address.
+
+Collect stderr in your service manager. JSON events omit request payloads and identifiers. Alert-level events cover unexpected API errors and ten denials within a counting interval of one minute. Configure external notification delivery separately.
+
+For reviewed ID photos, choose an approved retention period. For example, npm run documents:retention -- 90 previews the number eligible after 90 days. Only add --apply after checking the preview and backups. Pending cases, newer uploads and uncertain dates are excluded. Existing snapshots retain historical data until they expire. Browser application drafts are separate from server photos.
+
+The Mac LaunchAgent com.smartride.restore-check runs the installed copy of scripts/check-restore.mjs at login and Sundays at 12:05 local time. Reinstall it when moving Macs. Check ~/Library/Application Support/SmartRideBackups/restore-check.json for verification time and snapshot. The independent restore uses a disposable key and never opens the live database.
