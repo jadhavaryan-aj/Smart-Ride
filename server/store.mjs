@@ -61,10 +61,51 @@ export function openStore(
       remove: sql.prepare('DELETE FROM ' + table + ' WHERE ' + pk + '=?'),
     };
   });
-  function load() {
+  // These operations only mutate one ride. Keep the existing service rules and
+  // transaction, but never load unrelated rides, credentials or message history.
+  const related = {
+    profiles: sql.prepare('SELECT * FROM profiles WHERE id IN (?, ?, (SELECT driver_id FROM rides WHERE id=?))'),
+    preferences: sql.prepare('SELECT * FROM user_preferences WHERE user_id IN (?, ?, (SELECT driver_id FROM rides WHERE id=?))'),
+    rides: sql.prepare('SELECT * FROM rides WHERE id=?'),
+    stops: sql.prepare('SELECT * FROM ride_stops WHERE ride_id=?'),
+    passengers: sql.prepare('SELECT * FROM ride_passengers WHERE ride_id=?'),
+    requests: sql.prepare('SELECT * FROM ride_requests WHERE ride_id=?'),
+    live: sql.prepare('SELECT * FROM ride_live_locations WHERE ride_id=?'),
+    messages: sql.prepare('SELECT * FROM ride_messages WHERE ride_id=? AND thread_user_id=? LIMIT 1'),
+  };
+  const unread = sql.prepare(`SELECT * FROM notifications WHERE user_id IN (?, (SELECT driver_id FROM rides WHERE id=?))
+    AND type='new_message' AND read_at IS NULL AND json_extract(data,'$.rideId')=?
+    AND json_extract(data,'$.threadUserId')=?`);
+  const approach = sql.prepare(`SELECT * FROM notifications WHERE user_id IN
+    (SELECT passenger_id FROM ride_passengers WHERE ride_id=? AND status='confirmed')
+    AND json_extract(data,'$.rideId')=?`);
+
+  function rideRows({ call, rideId, actor, thread }) {
+    const data = {
+      profiles: related.profiles.all(actor, thread, rideId),
+      preferences: related.preferences.all(actor, thread, rideId),
+      rides: related.rides.all(rideId),
+      stops: related.stops.all(rideId),
+      passengers: related.passengers.all(rideId),
+    };
+    if (call === 'requests.create' || call === 'messages.send')
+      data.requests = related.requests.all(rideId);
+    if (call === 'messages.send') {
+      // Only existence is needed for the prior relationship check.
+      data.messages = related.messages.all(rideId, thread);
+      data.notifications = unread.all(thread, rideId, rideId, thread);
+    } else if (call === 'live.publish' || call === 'live.getLocation') {
+      data.live = related.live.all(rideId);
+      if (call === 'live.publish') data.notifications = approach.all(rideId, rideId);
+    }
+    return data;
+  }
+
+  function load(scope) {
+    const subset = scope && rideRows(scope);
     const d = { version: 8, seededAt: new Date().toISOString(), botTasks: [] };
     for (const { key, cols, select } of specs) {
-      d[key] = select.all().map((row) =>
+      d[key] = (subset ? subset[key] ?? [] : select.all()).map((row) =>
         Object.fromEntries(
           cols.map(({ name, type }) => {
             const value = row[name];
@@ -133,10 +174,10 @@ export function openStore(
         ),
     );
   }
-  function write(fn) {
+  function write(fn, scope) {
     sql.exec('BEGIN IMMEDIATE');
     try {
-      const data = load(),
+      const data = load(scope),
         before = rows(data);
       const result = fn(data),
         after = rows(data);
@@ -175,7 +216,7 @@ export function openStore(
   return {
     sql,
     write,
-    read: (fn) => fn(load()),
+    read: (fn, scope) => fn(load(scope)),
     reset() {
       throw Error('Reset disabled');
     },

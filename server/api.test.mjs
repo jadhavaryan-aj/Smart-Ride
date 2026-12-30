@@ -110,6 +110,31 @@ test('private accounts, persistent sessions, ride approval and logout', async (t
   assert.equal((await passenger('rides.getDetail', ride.id)).ride.seatsAvailable, 1);
   await passenger('messages.send', ride.id, rider.session.userId, 'See you there');
   assert.equal((await driver('messages.listThreads'))[0].lastMessage.body, 'See you there');
+  await passenger('messages.send', ride.id, rider.session.userId, 'Updated pickup');
+  await driver('messages.send', ride.id, rider.session.userId, 'On my way');
+  const thread = await passenger('messages.getThread', ride.id, rider.session.userId);
+  assert.equal(thread.messages.length, 3);
+  assert.equal(thread.messages.at(-1).body, 'On my way');
+
+  const position = { lat: origin.lat, lng: origin.lng, heading: 90, progressM: 0,
+    remainingM: 8000, etaMin: 25, source: 'gps' };
+  await assert.rejects(passenger('live.publish', ride.id, position), { code: 'forbidden' });
+  await driver('live.publish', ride.id, position);
+  await driver('live.publish', ride.id, { ...position, progressM: 10 });
+  assert.equal((await passenger('live.getLocation', ride.id)).progressM, 10);
+  const observer = client();
+  await observer('auth.signUp', { ...input, email: 'observer@example.org' });
+  await assert.rejects(observer('live.getLocation', ride.id), { code: 'forbidden' });
+  await assert.rejects(observer('messages.send', ride.id, rider.session.userId, 'Hello'), { code: 'forbidden' });
+  const inspection = openStore(file, secret).sql;
+  try {
+    const count = inspection.prepare('SELECT count(*) n FROM notifications WHERE type=? AND user_id=?');
+    assert.equal(count.get('new_message', session.userId).n, 1);
+    assert.equal(count.get('driver_approaching', rider.session.userId).n, 1);
+    assert.equal(inspection.prepare('PRAGMA foreign_key_check').all().length, 0);
+  } finally {
+    inspection.close();
+  }
   await driver('auth.signOut');
   assert.equal(await driver('auth.getSession'), null);
   await assert.rejects(driver('auth.signIn', input.email, 'invalid'), { code: 'unauthenticated' });

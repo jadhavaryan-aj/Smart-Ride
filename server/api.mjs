@@ -117,6 +117,15 @@ export function createBackend(path, secret, httpsOrigin) {
       if (!parsed.success) throw errors.validation('Invalid request parameters.');
       args = parsed.data;
     }
+    if (['requests.create', 'messages.send', 'live.publish', 'live.getLocation'].includes(call)) {
+      const rideId = call === 'requests.create' ? args[0].rideId : args[0];
+      const thread = call === 'messages.send' ? args[1] : null;
+      if (typeof rideId !== 'string' || (call === 'messages.send' && typeof thread !== 'string'))
+        throw errors.validation('Invalid ride or conversation.');
+      const scope = { call, rideId, actor: row.user_id, thread };
+      if (call === 'live.getLocation') requestDb.read = fn => db.read(fn, scope);
+      else requestDb.write = fn => db.write(fn, scope);
+    }
     if (call === 'verification.submitApplication' || call === 'verification.reuploadDocument') {
       const submit = call === 'verification.submitApplication';
       const { file, data } = await cleanImage(submit ? args[0]?.document : args[0]);
